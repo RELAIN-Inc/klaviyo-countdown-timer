@@ -18,7 +18,7 @@ The button is **available once the repository is public**. [SETUP.md](SETUP.md) 
 ## Use it
 
 - **Designs and timers:** Save the look of a brand as a design, then create timers from it. A timer keeps its own complete copy of the look, so it is independent of other timers, and later changes to the design apply to new timers only.
-- **New timer:** Create a timer in any design. You get its code once it is saved.
+- **New timer:** Choose a design, then set the deadline and save the timer to get its code. **Change design** switches the look later, for this timer only. The deadline, name, labels, text and link stay.
 - **Settings:** Change the password of the app.
 - **Setup:** `/setup` shows what is ready and what is missing.
 

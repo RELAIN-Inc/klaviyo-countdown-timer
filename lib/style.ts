@@ -108,8 +108,11 @@ export const DEFAULT_STYLE: Style = {
   scale: 2,
 };
 
-/** Where new designs start. */
-export const NEW_STYLE: Style = { ...DEFAULT_STYLE, outerSpacing: 24, transparent: true };
+/** Where new designs start. Cards keep the numbers readable on light and dark emails. */
+export const NEW_STYLE: Style = {
+  ...DEFAULT_STYLE, outerSpacing: 24, transparent: true, edges: "sharp",
+  layout: "cards", cardColor: "16362a", digitColor: "ffffff", labelColor: "dbfbe4",
+};
 
 /** Settings that designs and timers from earlier versions do not have. */
 const ADDED_LATER = ["outerSpacing", "transparent", "edges", "emailBg"] as const satisfies (keyof Style)[];
@@ -162,6 +165,13 @@ export function hardToSeeInDarkMode(style: Style): string[] {
     ["separators", style.separatorColor, style.separator === "colon"],
   ];
   return parts.filter(([, color, isOpen]) => isOpen && contrast(color, DARK_BACKGROUND) < 2).map(([name]) => name);
+}
+
+/** A background for small previews on which the timer can be seen. */
+export function thumbBackground(style: Style): string {
+  if (!style.transparent) return `#${style.bg}`;
+  if (style.edges === "smooth") return `#${style.emailBg}`;
+  return style.layout === "plain" && contrast(style.digitColor, "ffffff") < 2 ? `#${DARK_BACKGROUND}` : "#ffffff";
 }
 
 /** Returns a lowercase six digit hex color without "#", or null. */

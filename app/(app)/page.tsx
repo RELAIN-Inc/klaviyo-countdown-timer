@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";
 import { TimerEditor } from "@/components/timer-editor";
 import { listDesigns } from "@/lib/records";
 import { currentOrigin, requireLogin } from "@/lib/server";
@@ -9,19 +9,24 @@ export default async function StartPage() {
   await requireLogin();
   const store = await getStore();
   const designs = store ? await listDesigns(store) : undefined;
-  // Timers belong to a design. This page explains how to create the first one.
-  if (designs?.length === 0) redirect("/designs");
   return (
     <>
       <header>
         <h1>{designs ? "New timer" : "Quick timer"}</h1>
         <p>
           {designs
-            ? "Choose a design, set a deadline and save the timer to get its code."
+            ? "First choose a design. Then set the deadline and save the timer to get its code."
             : "Set a deadline, check the preview, then copy the HTML into your email."}
         </p>
       </header>
-      <TimerEditor {...await currentOrigin()} designs={designs} />
+      {designs?.length === 0 ? (
+        <div className="empty">
+          <p>You have no design yet. A design holds the fonts, colors and layout of a brand.</p>
+          <Link className="button primary" href="/designs/new">Create design</Link>
+        </div>
+      ) : (
+        <TimerEditor {...await currentOrigin()} designs={designs} />
+      )}
     </>
   );
 }

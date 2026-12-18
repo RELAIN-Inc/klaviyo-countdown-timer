@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Timer } from "@/lib/records";
 import { snippetFor } from "@/lib/snippet";
+import { thumbBackground } from "@/lib/style";
 import { buildTimerUrl } from "@/lib/timer";
 import { copyName, messageOf, send } from "./api";
 import { ConfirmButton } from "./confirm-button";
@@ -74,7 +75,7 @@ export function TimerList({ designId, timers, origin, now }: {
         <ul className="list">
           {visible.map((timer) => (
             <li key={timer.id}>
-              <Link className="thumb" href={`/timers/${timer.id}`} aria-label={`Edit ${timer.name}`}>
+              <Link className="thumb" href={`/timers/${timer.id}`} aria-label={`Edit ${timer.name}`} style={{ background: thumbBackground(timer.style) }}>
                 <img src={buildTimerUrl("", { ...timer, id: undefined })} width={240} alt="" />
               </Link>
               <div className="info">

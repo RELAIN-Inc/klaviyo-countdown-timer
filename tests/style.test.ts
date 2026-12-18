@@ -108,16 +108,23 @@ describe("style round trips", () => {
     expect(parseStoredStyle({ ...old, transparent: "1" })).toBeNull();
   });
 
-  it("starts new designs with a transparent background and outer spacing", () => {
-    expect(NEW_STYLE).toEqual({ ...DEFAULT_STYLE, outerSpacing: 24, transparent: true });
+  it("starts new designs with a look that is readable on light and dark emails", () => {
+    expect(NEW_STYLE).toEqual({
+      ...DEFAULT_STYLE, outerSpacing: 24, transparent: true, edges: "sharp",
+      layout: "cards", cardColor: "16362a", digitColor: "ffffff", labelColor: "dbfbe4",
+    });
+    expect(contrast(NEW_STYLE.digitColor, NEW_STYLE.cardColor)).toBeGreaterThan(4.5);
+    expect(contrast(NEW_STYLE.labelColor, NEW_STYLE.cardColor)).toBeGreaterThan(4.5);
+    expect(hardToSeeInDarkMode(NEW_STYLE)).toEqual([]);
     expect(parseStoredStyle(NEW_STYLE)).toEqual(NEW_STYLE);
   });
 
   it("warns about colors that disappear in dark mode", () => {
     expect(contrast("000000", "ffffff")).toBeCloseTo(21);
-    expect(hardToSeeInDarkMode(NEW_STYLE)).toEqual(["numbers"]);
+    const plain = { ...NEW_STYLE, layout: "plain" as const, digitColor: "111111" };
+    expect(hardToSeeInDarkMode(plain)).toEqual(["numbers"]);
     expect(hardToSeeInDarkMode({ ...NEW_STYLE, layout: "cards", separatorColor: "222222" })).toEqual(["separators"]);
-    expect(hardToSeeInDarkMode({ ...NEW_STYLE, digitColor: "ffffff" })).toEqual([]);
+    expect(hardToSeeInDarkMode({ ...plain, digitColor: "ffffff" })).toEqual([]);
     expect(hardToSeeInDarkMode(DEFAULT_STYLE)).toEqual([]);
   });
 

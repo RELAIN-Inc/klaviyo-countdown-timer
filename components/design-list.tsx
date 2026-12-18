@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Design } from "@/lib/records";
+import { thumbBackground } from "@/lib/style";
 import { buildTimerUrl } from "@/lib/timer";
 import { copyName, messageOf, send } from "./api";
 import { ConfirmButton } from "./confirm-button";
@@ -27,7 +28,7 @@ export function DesignList({ designs, sampleEnd }: { designs: Design[]; sampleEn
     return (
       <div className="empty">
         <p>A design holds the fonts, colors and layout of a brand. Create one, then add timers to it.</p>
-        <Link className="button primary" href="/designs/new">Create your first design</Link>
+        <Link className="button primary" href="/designs/new">Create design</Link>
       </div>
     );
   }
@@ -37,7 +38,7 @@ export function DesignList({ designs, sampleEnd }: { designs: Design[]; sampleEn
       <ul className="list">
         {designs.map((design) => (
           <li key={design.id}>
-            <Link className="thumb" href={`/designs/${design.id}`} aria-label={`Timers for ${design.name}`}>
+            <Link className="thumb" href={`/designs/${design.id}`} aria-label={`Timers for ${design.name}`} style={{ background: thumbBackground(design.style) }}>
               <img src={buildTimerUrl("", { end: sampleEnd, style: design.style, expired: "" })} width={240} alt="" />
             </Link>
             <div className="info"><Link href={`/designs/${design.id}`}><strong>{design.name}</strong></Link></div>

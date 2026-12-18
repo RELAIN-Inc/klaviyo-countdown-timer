@@ -12,7 +12,7 @@ export function SnippetBox({ snippet, isPlaceholder, notice }: {
         <CopyButton text={notice ? "" : snippet} primary />
       </div>
       {notice ? (
-        <p className="notice">{notice}</p>
+        <p className="hint">{notice}</p>
       ) : (
         <>
           <p className="hint">In Klaviyo, add an HTML block to your email and paste the code as plain text.</p>
