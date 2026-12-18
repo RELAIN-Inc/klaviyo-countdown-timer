@@ -92,7 +92,7 @@ export function TimerList({ designId, timers, origin, now }: {
                 <button type="button" onClick={() => archive(timer)}>{timer.archived ? "Restore" : "Archive"}</button>
                 <ConfirmButton
                   title={`Delete the timer "${timer.name}"?`}
-                  text="This cannot be undone. Emails that contain it show dashes instead of a countdown. Archive the timer instead if it is still in use."
+                  text="This cannot be undone. Emails that contain this timer, including emails you already sent, will no longer show an image. If the timer is in a sent email, select Archive instead. Archived timers keep working."
                   onConfirm={async () => {
                     await send("DELETE", `/api/timers/${timer.id}`);
                     router.refresh();

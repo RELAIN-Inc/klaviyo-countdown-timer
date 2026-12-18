@@ -95,7 +95,7 @@ describe("documentation", () => {
 
   it.each(docs)("$file has a deploy button that asks for the password and creates a private store", ({ text }) => {
     const button = /\[!\[Deploy with Vercel\]\(https:\/\/vercel\.com\/button\)\]\((.+?)\)/.exec(text);
-    expect(text).toContain("available once the repository is public");
+    expect(text).not.toContain("available once the repository is public");
     const url = new URL(button![1]!);
     expect(url.origin + url.pathname).toBe("https://vercel.com/new/clone");
     expect(url.searchParams.get("repository-url")).toBe("https://github.com/RELAIN-Inc/klaviyo-countdown-timer");

@@ -14,7 +14,7 @@ You do not need any technical knowledge. Follow the steps in order.
 
 4. Enter a password with at least 12 characters in the field **ADMIN_PASSWORD**.
 5. Save the password in your password manager.
-6. Confirm the remaining screens, including the one for the private Blob store.
+6. Next to **Blob Store**, select **Add**. Leave **Private** selected and select **Create Blob Store**. This is the storage for designs and timers, and its access has to stay private. The app can only be deployed after this step. Leave **Automatic Code Reviews** switched off. It costs extra and the timer does not need it. Select **Deploy**.
 7. Wait until Vercel shows that your project is ready.
 8. In your Vercel project, copy the address listed under **Domains**.
 9. Open that address with `/setup` at the end, for example `https://your-project.vercel.app/setup`.
