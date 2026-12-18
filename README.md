@@ -129,3 +129,11 @@ Set `ADMIN_PASSWORD` in `.env.local`, then open http://localhost:3000 in Chrome 
 ## Fonts
 
 The included fonts are licensed under the SIL Open Font License 1.1. The license texts are in `assets/fonts/`.
+
+## License
+
+Klaviyo Countdown Timer is licensed under the Elastic License 2.0. Any brand may use it, modify it and run it in its own account free of charge, including for commercial purposes.
+
+You may not offer it to third parties as a hosted or managed service. License and copyright notices must stay in place.
+
+This section is only a summary. The [LICENSE](LICENSE) file contains the full terms and is what applies.

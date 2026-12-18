@@ -2,6 +2,7 @@
   "name": "klaviyo-countdown-timer",
   "version": "0.1.0",
   "private": true,
+  "license": "Elastic-2.0",
   "description": "Self-hosted countdown timer GIFs for email, rendered on request.",
   "engines": {
     "node": ">=20.9.0"
