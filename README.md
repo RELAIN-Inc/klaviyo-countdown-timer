@@ -13,7 +13,7 @@ You can match the timer to a brand, save designs and timers, and change a timer 
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FRELAIN-Inc%2Fklaviyo-countdown-timer&project-name=klaviyo-countdown-timer&repository-name=klaviyo-countdown-timer&env=ADMIN_PASSWORD&envDescription=Choose%20a%20password%20with%20at%20least%2012%20characters.%20You%20need%20it%20to%20log%20in%20to%20your%20timer%20app.&envLink=https%3A%2F%2Fgithub.com%2FRELAIN-Inc%2Fklaviyo-countdown-timer%2Fblob%2Fmain%2FSETUP.md&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
 
-The button is **available once the repository is public**. [SETUP.md](SETUP.md) explains every step without technical terms.
+[SETUP.md](SETUP.md) explains every step without technical terms.
 
 ## Use it
 
