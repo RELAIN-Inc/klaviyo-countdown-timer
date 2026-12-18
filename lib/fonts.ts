@@ -1,34 +1,31 @@
 import path from "node:path";
 import { GlobalFonts } from "@napi-rs/canvas";
-import { FONTS, type FontName } from "./params";
+import { availableWeight, type BundledFont, type FontChoice } from "./style";
 
-const WEIGHTS = { label: 600, digit: 700 } as const;
 const SUBSETS = ["latin", "latin-ext"] as const;
+const registered = new Set<string>();
 
-const alias = (font: FontName, weight: number, subset: string) => `${font}-${weight}-${subset}`;
-
-let registered = false;
-
-/** Registers the bundled fonts once per process. No system fonts are used. */
-function registerFonts(): void {
-  if (registered) return;
-  const dir = path.join(process.cwd(), "assets", "fonts");
-  for (const font of FONTS) {
-    for (const weight of Object.values(WEIGHTS)) {
-      for (const subset of SUBSETS) {
-        const file = path.join(dir, `${font}-${subset}-${weight}-normal.woff2`);
-        if (!GlobalFonts.registerFromPath(file, alias(font, weight, subset))) {
-          throw new Error(`Could not load font ${file}`);
-        }
-      }
+/** Registers a bundled font on first use and returns its family names. No system fonts are used. */
+function bundledFamilies(font: BundledFont, wantedWeight: number): string[] {
+  const weight = availableWeight(font, wantedWeight);
+  return SUBSETS.map((subset) => {
+    const family = `${font}-${weight}-${subset}`;
+    if (!registered.has(family)) {
+      const file = path.join(process.cwd(), "assets", "fonts", `${font}-${subset}-${weight}-normal.woff2`);
+      if (!GlobalFonts.registerFromPath(file, family)) throw new Error(`Could not load font ${family}`);
+      registered.add(family);
     }
-  }
-  registered = true;
+    return family;
+  });
 }
 
-/** A canvas font string. Every weight has its own family name, so no weight keyword is needed. */
-export function canvasFont(font: FontName, role: keyof typeof WEIGHTS, size: number): string {
-  registerFonts();
-  const families = SUBSETS.map((subset) => `"${alias(font, WEIGHTS[role], subset)}"`);
-  return `${size}px ${families.join(", ")}`;
+/**
+ * Returns a function that builds canvas font strings for any size. Inter always comes last,
+ * so characters that another font lacks can still be drawn.
+ */
+export function fontStack(font: FontChoice, weight: number, customFamily: string | null) {
+  const families = font === "custom" ? (customFamily ? [customFamily] : []) : bundledFamilies(font, weight);
+  const stack = [...new Set([...families, ...bundledFamilies("inter", weight)])];
+  const list = stack.map((family) => `"${family}"`).join(", ");
+  return (size: number) => `${size}px ${list}`;
 }

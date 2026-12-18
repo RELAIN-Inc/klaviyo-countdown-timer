@@ -11,8 +11,11 @@ const inter = localFont({
   variable: "--font-heading",
 });
 
+// Every page depends on the login and on settings that can change after the build.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  title: "Countdown Timer for Klaviyo",
+  title: "Countdown timer for Klaviyo",
   description: "Create a countdown timer GIF for your emails and copy the HTML into Klaviyo.",
   robots: { index: false },
 };

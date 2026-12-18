@@ -1,6 +1,6 @@
 # Klaviyo Countdown Timer
 
-A self-hosted countdown timer for emails. Your email contains a normal `<img>` element that points to this app. Each time the image is requested, the app renders an animated GIF with the time left at that moment.
+A self-hosted countdown timer for emails. Your email contains a normal image that points to this app. Each time the image is requested, the app renders an animated GIF with the time left at that moment.
 
 It suits fixed deadlines that are the same for every recipient:
 
@@ -9,50 +9,68 @@ It suits fixed deadlines that are the same for every recipient:
 - the end of an early access period
 - loyalty points that expire
 
-There is no database, login or tracking. Every setting is part of the image URL.
+You can match the timer to a brand, save designs and timers, and change a timer after the email was sent. There is no database and no tracking.
 
-## Create a timer
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FRELAIN-Inc%2Fklaviyo-countdown-timer&project-name=klaviyo-countdown-timer&repository-name=klaviyo-countdown-timer&env=ADMIN_PASSWORD&envDescription=Choose%20a%20password%20with%20at%20least%2012%20characters.%20You%20need%20it%20to%20log%20in%20to%20your%20timer%20app.&envLink=https%3A%2F%2Fgithub.com%2FRELAIN-Inc%2Fklaviyo-countdown-timer%2Fblob%2Fmain%2FSETUP.md&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
 
-1. Deploy the app and open its start page.
-2. Set the deadline, time zone, language, colors, font, width and the text to show after the deadline.
-3. Check the preview, then select **Copy HTML**.
+The button is **available once the repository is public**. [SETUP.md](SETUP.md) explains every step without technical terms.
 
-## Add it to Klaviyo
+## Use it
 
-1. Open your email in the Klaviyo editor and add an **HTML** block.
-2. Paste the copied code and save.
+- **Quick timer:** Set a deadline and a look, then copy the HTML. Nothing is saved.
+- **Designs and timers:** Save the look of a brand as a design, then create timers from it. A timer keeps its own copy of the design, so later changes to the design apply to new timers only.
+- **Setup:** `/setup` shows what is ready and what is missing.
+
+Designs and timers need storage. Without it, the app hides them and works with quick timers only.
+
+### Add a timer to Klaviyo
+
+1. Select **Copy HTML**.
+2. In Klaviyo, add an **HTML** block to your email and paste the code as plain text.
 3. Send a test email and check the timer in your inbox.
 
 Use an HTML block, not an image block. An image block can store its own copy of the picture, which would freeze the countdown.
 
-The copied code looks like this:
+### Change a timer after sending
 
-```html
-<img src="https://your-domain.example/api/timer.gif?end=2026-12-20T12%3A00%3A00%2B01%3A00&amp;lang=en&amp;width=600" width="600" alt="Countdown to Sunday, December 20, 2026 at 12:00 PM (GMT+1)" style="display:block;max-width:100%;">
-```
+The image address of a saved timer contains a random ID and all settings. The saved version wins, so an extended deadline also reaches emails that were already sent, usually within two minutes. If the timer was deleted or the storage does not answer, the app renders from the settings in the address. Archived timers keep working.
 
 ## Parameters
 
-`GET /api/timer.gif`
+`GET /api/timer.gif` is public, because email clients cannot log in. All other pages need the password.
 
 | Parameter | Default | Values |
 | --- | --- | --- |
-| `end` | required | Deadline in ISO 8601 with an offset, such as `2026-12-20T12:00:00+01:00` or `2026-12-20T11:00:00Z`. At most 999 days ahead. Encode `+` as `%2B`. |
-| `lang` | `en` | `en` or `de`. Sets the labels. |
-| `bg` | `ffffff` | Background color, hex with 3 or 6 digits. |
-| `fg` | `111111` | Color of the numbers and the expired text. |
-| `accent` | `6b7280` | Color of the labels and separators. |
-| `font` | `inter` | `inter` or `montserrat`. |
-| `width` | `600` | Width in pixels, 240 to 1200. The height is a quarter of the width. |
-| `expired` | empty | Text to show after the deadline, up to 40 characters, Latin script only. If empty, the timer shows 00 everywhere. |
+| `end` | required | Deadline in ISO 8601 with an offset, such as `2026-12-20T12:00:00+01:00`. At most 999 days ahead. Encode `+` as `%2B`. |
+| `expired` | empty | Text after the deadline, up to 40 characters. If empty, the timer shows 00 everywhere. |
+| `units` | `dhms` | Any of `d`, `h`, `m` and `s`. A hidden unit counts toward the next smaller one, so 1 day becomes 24 hours. |
+| `labels` | `1` | `1` shows the labels, `0` hides them. |
+| `lang` | `en` | `en` or `de` |
+| `labeldays`, `labelhours`, `labelminutes`, `labelseconds` | empty | Your own labels, up to 20 characters each |
+| `layout` | `plain` | `plain` for no frame, `card` for one card, `cards` for one card per unit |
+| `sep` | `colon` | `colon` or `none` |
+| `radius` | `12` | Corner radius of cards, 0 to 100 |
+| `border` | `0` | Border width of cards, 0 to 20 |
+| `gap` | `16` | Space between units, 0 to 80 |
+| `padding` | `16` | Inner spacing, 0 to 80 |
+| `bg` | `ffffff` | Image background, as a hex color with 3 or 6 digits |
+| `cardcolor`, `bordercolor` | `f3f4f6`, `d1d5db` | Card and border colors |
+| `digitcolor`, `labelcolor`, `sepcolor` | `111111`, `6b7280`, `6b7280` | Colors of numbers, labels and separators |
+| `font`, `labelfont` | `inter` | `inter`, `montserrat`, `roboto`, `open-sans`, `lato`, `poppins`, `lora`, `oswald`, `dm-sans`, `bebas-neue` or `custom` |
+| `weight`, `labelweight` | `700`, `600` | `400`, `500`, `600`, `700` or `900`. If a font lacks a weight, the closest one is used. |
+| `fonturl` | empty | Address of your own font file, see below |
+| `digitsize`, `labelsize` | automatic | 10 to 200 and 8 to 60. Sizes shrink if they do not fit the width. |
+| `width` | `600` | Display width in pixels, 240 to 1200 |
+| `scale` | `2` | `2` renders at double resolution, so the image is sharp on modern screens. `1` makes the file about half as large. Images are never wider than 1200 pixels. |
+| `t` | empty | ID of a saved timer |
 
-The response is always a valid image:
+Sizes are in display pixels, so they do not change with `scale`. Text is limited to Latin script.
 
-- Invalid optional values fall back to their default. A width outside the range moves to the nearest limit, and a long expired text is cut.
-- If `end` is missing or invalid, the timer shows `--` in every position.
-- The `X-Timer-Adjusted` response header names the parameters that were changed.
+The response is always a valid image. Invalid values fall back to their default or the nearest limit, and the `X-Timer-Adjusted` response header names them. If `end` is missing or invalid, the timer shows `--` in every position.
 
-For sharper text on high density screens, set `width=1200` in the URL and keep `width="600"` on the `<img>` element.
+### Your own font
+
+Set `fonturl` to a public https address of a `.ttf`, `.otf` or `.woff` file of up to 2 MB. The license of your font must allow rendering on a server. If the file does not load within 3 seconds or cannot be used, the timer uses Inter. The app does not connect to private or internal addresses.
 
 ## Good to know
 
@@ -63,15 +81,17 @@ For sharper text on high density screens, set `width=1200` in the URL and keep `
 
 ## Caching and limits
 
-The CDN keeps each URL for one second (`Vercel-CDN-Cache-Control: public, s-maxage=1`), so the function runs about once per second and region for each timer, however many people open the email. Mail clients and proxies are told not to store the image.
+The CDN keeps each address for one second (`Vercel-CDN-Cache-Control: public, s-maxage=1`), so the function runs about once per second and region for each timer, however many people open the email. Mail clients and proxies are told not to store the image. Saved timers stay in the memory of the function for 30 seconds.
 
-The width, the frame count, the text length and the number of days are limited, so no request can ask for an unusually large image.
+Every size, the frame count and all text lengths are limited, so no request can ask for an unusually large image.
 
-## Deploy to Vercel
+## Settings
 
-Import the repository in Vercel. It needs no environment variables or other settings.
-
-Use your production domain in emails. Deployment Protection can require a login for preview URLs, and recipients would then see no image.
+| Variable | Purpose |
+| --- | --- |
+| `ADMIN_PASSWORD` | Password for the app, at least 12 characters. Changing it logs everyone out. |
+| `BLOB_READ_WRITE_TOKEN` | Turns on Vercel Blob storage. Use a store with private access. |
+| `BLOB_STORE_ID` | Does the same for stores that Vercel connects without a token. Vercel sets it for you. |
 
 ## Local development
 
@@ -79,18 +99,19 @@ Requires Node.js 20.9 or later.
 
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000.
+Set `ADMIN_PASSWORD` in `.env.local`, then open http://localhost:3000 in Chrome or Firefox. Safari does not keep the secure login cookie on a local address. Designs and timers are saved in `.data/`, which is not part of the repository.
 
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Run the tests |
 | `npm run typecheck` | Check the types |
 | `npm run build` | Create a production build |
-| `npm run samples` | Render the GIFs in `samples/` and print their size and render time |
+| `npm run samples` | Render the GIFs in `samples/` and measure file sizes and render times |
 
 ## Fonts
 
-Inter and Montserrat are included under the SIL Open Font License 1.1. The license texts are in `assets/fonts/`.
+The included fonts are licensed under the SIL Open Font License 1.1. The license texts are in `assets/fonts/`.

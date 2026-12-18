@@ -1,5 +1,6 @@
-import { parseParams } from "@/lib/params";
 import { renderTimerGif } from "@/lib/render";
+import { timerFromQuery } from "@/lib/timer";
+import { loadStoredTimer } from "@/lib/timer-cache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,15 +20,19 @@ const HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-export function GET(request: Request): Response {
+/** Public on purpose: email clients load the image without a login. */
+export async function GET(request: Request): Promise<Response> {
   try {
     const now = Date.now();
-    const { options, adjusted } = parseParams(new URL(request.url).searchParams, now);
-    const gif = renderTimerGif(options, now);
+    const { input, id, adjusted } = timerFromQuery(new URL(request.url).searchParams, now);
+    // A saved timer wins over the URL, so changes also reach emails that were already sent.
+    const stored = id ? await loadStoredTimer(id, now) : null;
+    const gif = await renderTimerGif(stored ?? input, now);
     return new Response(gif, {
       headers: {
         ...HEADERS,
         "Content-Length": String(gif.byteLength),
+        "X-Timer-Source": stored ? "saved" : "url",
         // Helps to debug a URL, because invalid values never cause an error response.
         ...(adjusted.length > 0 && { "X-Timer-Adjusted": [...new Set(adjusted)].join(",") }),
       },

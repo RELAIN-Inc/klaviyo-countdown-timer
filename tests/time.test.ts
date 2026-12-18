@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameSeconds, parseEnd, remainingSeconds, splitSeconds, zonedToIso } from "@/lib/time";
+import { frameSeconds, parseEnd, remainingSeconds, splitUnits, zonedToIso } from "@/lib/time";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -39,7 +39,14 @@ describe("parseEnd", () => {
 describe("remaining time", () => {
   it("splits into days, hours, minutes and seconds", () => {
     const left = remainingSeconds(at("2026-12-20T12:00:00Z"), at("2026-12-18T09:27:52Z"));
-    expect(splitSeconds(left)).toEqual({ days: 2, hours: 2, minutes: 32, seconds: 8 });
+    expect(splitUnits(left, ["d", "h", "m", "s"])).toEqual([2, 2, 32, 8]);
+  });
+
+  it("carries hidden units over to the next smaller one", () => {
+    const left = 2 * 86_400 + 2 * 3600 + 32 * 60 + 8;
+    expect(splitUnits(left, ["h", "m", "s"])).toEqual([50, 32, 8]);
+    expect(splitUnits(left, ["d", "m"])).toEqual([2, 152]);
+    expect(splitUnits(left, ["s"])).toEqual([left]);
   });
 
   it("is 0 once the deadline is reached or over", () => {

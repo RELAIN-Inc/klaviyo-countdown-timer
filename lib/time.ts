@@ -5,13 +5,6 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY_SECONDS = 86_400;
 
-export interface TimeParts {
-  days: number;
-  hours: number;
-  minutes: number;
-  seconds: number;
-}
-
 const ISO_WITH_OFFSET =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})$/i;
 
@@ -62,13 +55,20 @@ export function frameSeconds(endMs: number, nowMs: number): number[] {
   return Array.from({ length: FRAME_COUNT }, (_, i) => Math.max(0, start - i));
 }
 
-export function splitSeconds(total: number): TimeParts {
-  return {
-    days: Math.floor(total / DAY_SECONDS),
-    hours: Math.floor((total % DAY_SECONDS) / 3600),
-    minutes: Math.floor((total % 3600) / 60),
-    seconds: total % 60,
-  };
+export type Unit = "d" | "h" | "m" | "s";
+export const UNIT_SECONDS: Record<Unit, number> = { d: DAY_SECONDS, h: 3600, m: 60, s: 1 };
+
+/**
+ * Splits a duration into the given units, which must run from large to small.
+ * A hidden larger unit carries over: without days, 2 days and 3 hours become 51 hours.
+ */
+export function splitUnits(total: number, units: readonly Unit[]): number[] {
+  let rest = total;
+  return units.map((unit) => {
+    const value = Math.floor(rest / UNIT_SECONDS[unit]);
+    rest -= value * UNIT_SECONDS[unit];
+    return value;
+  });
 }
 
 /** UTC offset of a time zone at a given instant, in milliseconds. */

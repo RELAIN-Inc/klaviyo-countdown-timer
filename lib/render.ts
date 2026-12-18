@@ -1,128 +1,304 @@
 import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
 import { GifWriter } from "omggif";
-import { canvasFont } from "./fonts";
-import type { Lang, TimerOptions } from "./params";
-import { FRAME_COUNT, frameSeconds, splitSeconds } from "./time";
+import { loadCustomFont } from "./custom-font";
+import { fontStack } from "./fonts";
+import { MAX_IMAGE_WIDTH, unitList, type Lang, type Style } from "./style";
+import { FRAME_COUNT, frameSeconds, splitUnits, type Unit } from "./time";
+import type { TimerInput } from "./timer";
 
-const LABELS: Record<Lang, [string, string, string, string]> = {
-  en: ["Days", "Hours", "Minutes", "Seconds"],
-  de: ["Tage", "Stunden", "Minuten", "Sekunden"],
+const LABELS: Record<Lang, Record<Unit, string>> = {
+  en: { d: "Days", h: "Hours", m: "Minutes", s: "Seconds" },
+  de: { d: "Tage", h: "Stunden", m: "Minuten", s: "Sekunden" },
 };
 
-/**
- * Two ramps of 32 shades share one 64 color palette:
- * 0 to 31 blend bg into fg, 32 to 63 blend bg into accent.
- */
-const SHADES = 32;
-const ACCENT = SHADES;
 const FRAME_DELAY = 100; // Hundredths of a second.
+
+/**
+ * The palette holds five color ramps. Each one blends from the color below an edge to the
+ * color above it, which gives smooth edges without any color search per pixel.
+ */
+const RAMPS = {
+  digit: { start: 0, shades: 32 },
+  label: { start: 32, shades: 32 },
+  separator: { start: 64, shades: 16 },
+  outer: { start: 80, shades: 16 }, // Background to card edge.
+  inner: { start: 96, shades: 16 }, // Card edge to card surface.
+} as const;
+const PALETTE_SIZE = 128;
+type RampName = keyof typeof RAMPS;
 
 type Pixels = Uint8Array;
 interface Rect { x: number; y: number; w: number; h: number }
 
-function buildPalette({ bg, fg, accent }: TimerOptions): number[] {
+function buildPalette(style: Style): number[] {
+  const surface = style.layout === "plain" ? style.bg : style.cardColor;
+  const behindSeparator = style.layout === "card" ? style.cardColor : style.bg;
+  const edge = style.border > 0 ? style.borderColor : style.cardColor;
+  const colors: Record<RampName, [string, string]> = {
+    digit: [surface, style.digitColor],
+    label: [surface, style.labelColor],
+    separator: [behindSeparator, style.separatorColor],
+    outer: [style.bg, edge],
+    inner: [edge, style.cardColor],
+  };
   const channels = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const from = channels(bg);
-  return [fg, accent].flatMap((hex) => {
-    const to = channels(hex);
-    return Array.from({ length: SHADES }, (_, shade) =>
-      from.reduce(
-        (rgb, c, i) => (rgb << 8) | Math.round(c + ((to[i]! - c) * shade) / (SHADES - 1)), 0,
-      ),
-    );
-  });
+  const palette = new Array<number>(PALETTE_SIZE).fill(0);
+  for (const name of Object.keys(RAMPS) as RampName[]) {
+    const { start, shades } = RAMPS[name];
+    const [from, to] = colors[name].map(channels) as [number[], number[]];
+    for (let shade = 0; shade < shades; shade++) {
+      palette[start + shade] = from.reduce(
+        (rgb, c, i) => (rgb << 8) | Math.round(c + ((to[i]! - c) * shade) / (shades - 1)), 0,
+      );
+    }
+  }
+  return palette;
 }
 
-/** Draws white on black and reduces the result to shades 0 to 31. */
-function drawShades(w: number, h: number, draw: (ctx: SKRSContext2D) => void): Pixels {
+/** Maps 0 to 255 coverage to a palette index of a ramp. */
+function rampIndex(name: RampName, coverage: number): number {
+  const { start, shades } = RAMPS[name];
+  return start + Math.round((coverage * (shades - 1)) / 255);
+}
+
+function drawRgba(w: number, h: number, draw: (ctx: SKRSContext2D) => void): Uint8ClampedArray {
   const ctx = createCanvas(w, h).getContext("2d");
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#fff";
+  ctx.globalCompositeOperation = "lighter";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   draw(ctx);
-  const rgba = ctx.getImageData(0, 0, w, h).data;
-  const shades = new Uint8Array(w * h);
-  for (let i = 0; i < shades.length; i++) {
-    shades[i] = Math.round((rgba[i * 4]! * (SHADES - 1)) / 255);
-  }
-  return shades;
+  return ctx.getImageData(0, 0, w, h).data;
 }
 
-/** Builds a function that paints four groups of digits onto a copy of the static background. */
-function createClockFace(options: TimerOptions, height: number, dayDigits: number) {
-  const { width, font, lang } = options;
-  const column = (width * 0.94) / 4;
-  const centerOf = (index: number) => width * 0.03 + column * (index + 0.5);
+interface Geometry {
+  width: number;
+  height: number;
+  columns: { center: number; card: Rect }[];
+  cards: Rect[];
+  separators: number[];
+  radius: number;
+  border: number;
+  inset: number;
+  digitFont: string;
+  labelFont: string;
+  labels: string[];
+  digitHeight: number;
+  digitBaseline: number;
+  digitDescent: number;
+  labelBaseline: number;
+  dotRadius: number;
+  advance: number;
+}
 
-  const measure = createCanvas(1, 1).getContext("2d");
-  measure.font = canvasFont(font, "digit", 100);
-  const widest = Math.max(..."0123456789".split("").map((d) => measure.measureText(d).width)) / 100;
-  const digitSize = Math.min(width * 0.15, (column * 0.74) / (dayDigits * widest));
-  const digitHeight = (measure.measureText("0").actualBoundingBoxAscent / 100) * digitSize;
-  const labelSize = width * 0.036;
-  const gap = width * 0.03;
+type FontOf = (size: number) => string;
 
-  const baseline = Math.round((height - digitHeight - gap - labelSize * 0.75) / 2 + digitHeight);
-  const labelBaseline = Math.round(baseline + gap + labelSize * 0.75);
+/** Computes all positions in output pixels. Sizes shrink when they would not fit. */
+function measureLayout(style: Style, digitCount: number, digitFont: FontOf, labelFont: FontOf): Geometry {
+  const scale = Math.min(style.scale, MAX_IMAGE_WIDTH / style.width);
+  const width = Math.round(style.width * scale);
+  const units = unitList(style);
+  const n = units.length;
+  const isCards = style.layout === "cards";
 
-  const background = drawShades(width, height, (ctx) => {
-    ctx.font = canvasFont(font, "label", labelSize);
-    LABELS[lang].forEach((label, i) => ctx.fillText(label, centerOf(i), labelBaseline));
-    for (let i = 1; i < 4; i++) {
+  const border = style.layout === "plain" ? 0 : style.border * scale;
+  const inset = border + style.padding * scale;
+  const digitTarget = (style.digitSize || style.width * 0.14) * scale;
+  const minGap = style.separator === "colon" ? digitTarget * 0.25 : 0;
+  const gap = n > 1 ? Math.min(Math.max(style.gap * scale, minGap), (width * 0.4) / (n - 1)) : 0;
+
+  const sideInset = isCards ? 0 : Math.min(inset, width * 0.2);
+  const maxColumn = (width - 2 * sideInset - (n - 1) * gap) / n;
+  const cardInset = isCards ? Math.min(inset, maxColumn * 0.3) : 0;
+  const maxContent = maxColumn - 2 * cardInset;
+
+  const ctx = createCanvas(1, 1).getContext("2d");
+  ctx.font = digitFont(100);
+  const digits = [..."0123456789"].map((digit) => ctx.measureText(digit));
+  const widest = Math.max(1, ...digits.map((digit) => digit.width)) / 100;
+  // Some fonts have digits that rise above or drop below the others, so measure all of them.
+  const ascent = Math.max(30, ...digits.map((digit) => digit.actualBoundingBoxAscent)) / 100;
+  const descent = Math.max(0, ...digits.map((digit) => digit.actualBoundingBoxDescent)) / 100;
+  const fit = (digits: number) => Math.min(digitTarget, maxContent / (digits * widest));
+  // The height depends on two digits only, so it stays the same when the day count grows.
+  const digitHeight = fit(2) * (ascent + descent);
+  const digitSize = fit(digitCount);
+
+  const custom: Record<Unit, string> = {
+    d: style.labelDays, h: style.labelHours, m: style.labelMinutes, s: style.labelSeconds,
+  };
+  const labels = style.labels ? units.map((unit) => custom[unit] || LABELS[style.lang][unit]) : [];
+  ctx.font = labelFont(100);
+  const longest = Math.max(1, ...labels.map((label) => ctx.measureText(label).width)) / 100;
+  const labelSize = Math.min((style.labelSize || style.width * 0.036) * scale, maxContent / longest);
+
+  const digitsWidth = digitCount * widest * digitSize;
+  const content = Math.max(digitsWidth, 2 * widest * fit(2), labels.length ? longest * labelSize : 0);
+  const column = Math.min(maxColumn, content * (isCards ? 1 : 1.15) + 2 * cardInset);
+  const left = (width - n * column - (n - 1) * gap) / 2;
+
+  const labelGap = Math.max(6 * scale, digitHeight * 0.22);
+  const labelBlock = labels.length ? labelGap + labelSize * 0.95 : 0;
+  const height = Math.max(1, Math.round(2 * inset + digitHeight + labelBlock));
+
+  const columns = units.map((_, i) => {
+    const x = left + i * (column + gap);
+    return { center: x + column / 2, card: { x, y: 0, w: column, h: height } };
+  });
+  return {
+    width,
+    height,
+    columns,
+    cards:
+      style.layout === "plain" ? [] : isCards ? columns.map(({ card }) => card) : [{ x: 0, y: 0, w: width, h: height }],
+    separators: style.separator === "colon" ? columns.slice(1).map(({ card }) => card.x - gap / 2) : [],
+    radius: style.radius * scale,
+    border,
+    inset,
+    digitFont: digitFont(digitSize),
+    labelFont: labelFont(labelSize),
+    labels,
+    digitHeight,
+    digitBaseline: Math.round(inset + (digitHeight + digitSize * (ascent - descent)) / 2),
+    digitDescent: Math.ceil(digitSize * descent),
+    labelBaseline: Math.round(inset + digitHeight + labelGap + labelSize * 0.73),
+    dotRadius: fit(2) * 0.05,
+    advance: Math.ceil(widest * digitSize),
+  };
+}
+
+function fillCard(ctx: SKRSContext2D, { x, y, w, h }: Rect, inset: number, radius: number): void {
+  const innerW = w - 2 * inset;
+  const innerH = h - 2 * inset;
+  if (innerW <= 0 || innerH <= 0) return;
+  ctx.beginPath();
+  ctx.roundRect(x + inset, y + inset, innerW, innerH, Math.max(0, Math.min(radius - inset, innerW / 2, innerH / 2)));
+  ctx.fill();
+}
+
+/**
+ * Draws cards and one kind of text in a single pass. The red channel holds the card outline,
+ * green the card surface and blue the text.
+ */
+function drawBackground(
+  geometry: Geometry, cards: Rect[], textRamp: RampName, drawText: (ctx: SKRSContext2D) => void,
+): Pixels {
+  const { width, height, radius, border } = geometry;
+  const rgba = drawRgba(width, height, (ctx) => {
+    ctx.fillStyle = "#f00";
+    for (const card of cards) fillCard(ctx, card, 0, radius);
+    ctx.fillStyle = "#0f0";
+    for (const card of cards) fillCard(ctx, card, border, radius);
+    ctx.fillStyle = "#00f";
+    drawText(ctx);
+  });
+  const pixels = new Uint8Array(width * height);
+  const surface: number = RAMPS.digit.start;
+  for (let i = 0, p = 0; i < pixels.length; i++, p += 4) {
+    const text = rgba[p + 2]!;
+    if (text > 4) {
+      pixels[i] = rampIndex(textRamp, text);
+    } else if (cards.length === 0 || rgba[p + 1] === 255) {
+      pixels[i] = surface;
+    } else if (rgba[p] === 255) {
+      pixels[i] = rampIndex("inner", rgba[p + 1]!);
+    } else {
+      pixels[i] = rampIndex("outer", rgba[p]!);
+    }
+  }
+  return pixels;
+}
+
+interface Sprite { w: number; h: number; pixels: Pixels }
+
+function makeSprite(w: number, h: number, ramp: RampName, draw: (ctx: SKRSContext2D) => void): Sprite {
+  const rgba = drawRgba(w, h, (ctx) => {
+    ctx.fillStyle = "#fff";
+    draw(ctx);
+  });
+  const pixels = new Uint8Array(w * h);
+  for (let i = 0; i < pixels.length; i++) {
+    // 255 marks pixels that stay as they are. It is not a valid palette index.
+    pixels[i] = rgba[i * 4]! > 4 ? rampIndex(ramp, rgba[i * 4]!) : 255;
+  }
+  return { w, h, pixels };
+}
+
+function stamp(target: Pixels, width: number, height: number, sprite: Sprite, left: number, top: number): void {
+  for (let y = Math.max(0, -top); y < sprite.h && top + y < height; y++) {
+    for (let x = Math.max(0, -left); x < sprite.w && left + x < width; x++) {
+      const value = sprite.pixels[y * sprite.w + x]!;
+      if (value !== 255) target[(top + y) * width + left + x] = value;
+    }
+  }
+}
+
+/** Returns a function that paints groups of digits onto a copy of the static background. */
+function createClockFace(geometry: Geometry) {
+  const { width, height, columns, digitHeight, digitBaseline, digitDescent, advance } = geometry;
+  const background = drawBackground(geometry, geometry.cards, "label", (ctx) => {
+    ctx.font = geometry.labelFont;
+    geometry.labels.forEach((label, i) => ctx.fillText(label, columns[i]!.center, geometry.labelBaseline));
+  });
+
+  if (geometry.separators.length > 0) {
+    const size = Math.ceil(geometry.dotRadius * 2) + 2;
+    const dot = makeSprite(size, size, "separator", (ctx) => {
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, geometry.dotRadius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    for (const x of geometry.separators) {
       for (const level of [0.3, 0.7]) {
-        ctx.beginPath();
-        ctx.arc(width * 0.03 + column * i, baseline - digitHeight * level, width * 0.007, 0, Math.PI * 2);
-        ctx.fill();
+        const y = geometry.inset + digitHeight * level;
+        stamp(background, width, height, dot, Math.round(x - size / 2), Math.round(y - size / 2));
       }
     }
-  }).map((shade) => (shade === 0 ? 0 : shade + ACCENT));
+  }
 
   // Each character is rasterized once and then copied into every frame that needs it.
-  const advance = Math.ceil(widest * digitSize);
   const spriteW = advance + 4;
-  const spriteH = Math.ceil(digitHeight) + 6;
-  const sprites = new Map<string, Pixels>();
-  const sprite = (char: string): Pixels => {
-    let shades = sprites.get(char);
-    if (!shades) {
-      shades = drawShades(spriteW, spriteH, (ctx) => {
-        ctx.font = canvasFont(font, "digit", digitSize);
-        ctx.fillText(char, spriteW / 2, spriteH - 3);
+  const spriteBelow = digitDescent + 4;
+  const spriteH = Math.ceil(digitHeight) + spriteBelow + 4;
+  const sprites = new Map<string, Sprite>();
+  const spriteOf = (char: string): Sprite => {
+    let sprite = sprites.get(char);
+    if (!sprite) {
+      sprite = makeSprite(spriteW, spriteH, "digit", (ctx) => {
+        ctx.font = geometry.digitFont;
+        ctx.fillText(char, spriteW / 2, spriteH - spriteBelow);
       });
-      sprites.set(char, shades);
+      sprites.set(char, sprite);
     }
-    return shades;
+    return sprite;
   };
 
   return (groups: string[]): Pixels => {
     const pixels = background.slice();
-    groups.forEach((group, index) => {
-      const left = Math.round(centerOf(index) - (group.length * advance) / 2) - 2;
-      const top = baseline + 3 - spriteH;
-      [...group].forEach((char, position) => {
-        const shades = sprite(char);
-        for (let y = 0; y < spriteH; y++) {
-          const row = (top + y) * width + left + position * advance;
-          for (let x = 0; x < spriteW; x++) {
-            const shade = shades[y * spriteW + x]!;
-            if (shade > 0) pixels[row + x] = shade;
-          }
-        }
-      });
+    groups.forEach((group, i) => {
+      const left = Math.round(columns[i]!.center - (group.length * advance) / 2) - 2;
+      [...group].forEach((char, position) =>
+        stamp(pixels, width, height, spriteOf(char), left + position * advance, digitBaseline + spriteBelow - spriteH),
+      );
     });
     return pixels;
   };
 }
 
-function drawExpiredText(options: TimerOptions, height: number): Pixels {
-  const { width, font, expired } = options;
-  return drawShades(width, height, (ctx) => {
-    ctx.font = canvasFont(font, "digit", 100);
-    const size = Math.min(width * 0.08, (width * 0.9 * 100) / ctx.measureText(expired).width);
-    ctx.font = canvasFont(font, "digit", size);
-    ctx.fillText(expired, width / 2, Math.round(height / 2 + size * 0.36));
+function drawExpiredText(geometry: Geometry, style: Style, text: string, digitFont: FontOf): Pixels {
+  const { width, height, columns, cards } = geometry;
+  // One card replaces the row of cards and keeps its outline.
+  const first = columns[0]!.card;
+  const last = columns.at(-1)!.card;
+  const row = { x: first.x, y: 0, w: last.x + last.w - first.x, h: height };
+  const area = style.layout === "cards" ? row : (cards[0] ?? { x: 0, y: 0, w: width, h: height });
+  return drawBackground(geometry, cards.length > 0 ? [area] : [], "digit", (ctx) => {
+    ctx.font = digitFont(100);
+    const room = area.w - 2 * Math.min(Math.max(geometry.inset, area.w * 0.05), area.w * 0.2);
+    const size = Math.min(width * 0.08, height * 0.5, (room * 100) / Math.max(1, ctx.measureText(text).width));
+    ctx.font = digitFont(size);
+    ctx.fillText(text, area.x + area.w / 2, Math.round(height / 2 + size * 0.36));
   });
 }
 
@@ -154,42 +330,42 @@ function crop(pixels: Pixels, width: number, { x, y, w, h }: Rect): Pixels {
   return out;
 }
 
-export function timerHeight(width: number): number {
-  return Math.round(width * 0.25);
-}
-
 /** Renders 60 frames, one per second, that play once and stop on the last frame. */
-export function renderTimerGif(options: TimerOptions, nowMs: number): Uint8Array<ArrayBuffer> {
-  const { width, endMs } = options;
-  const height = timerHeight(width);
+export async function renderTimerGif(
+  { style, endMs, expired }: TimerInput, nowMs: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const usesCustomFont = style.fontUrl && [style.digitFont, style.labelFont].includes("custom");
+  const customFamily = usesCustomFont ? await loadCustomFont(style.fontUrl) : null;
+  const digitFont = fontStack(style.digitFont, style.digitWeight, customFamily);
+  const labelFont = fontStack(style.labelFont, style.labelWeight, customFamily);
 
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const seconds = endMs === null ? null : frameSeconds(endMs, nowMs);
-  const groupsAt = (total: number) => {
-    const { days, hours, minutes, seconds } = splitSeconds(total);
-    return [days, hours, minutes, seconds].map(pad);
-  };
+  const units = unitList(style);
+  // Without a valid deadline, neutral placeholders avoid claiming that time is up.
+  const states: string[][] =
+    endMs === null
+      ? Array<string[]>(FRAME_COUNT).fill(units.map(() => "--"))
+      : frameSeconds(endMs, nowMs).map((total) =>
+          total === 0 && expired ? [] : splitUnits(total, units).map((value) => String(value).padStart(2, "0")),
+        );
+
+  const digitCount = Math.max(2, ...states.flat().map((group) => group.length));
+  const geometry = measureLayout(style, digitCount, digitFont, labelFont);
+  const { width, height } = geometry;
 
   let face: ReturnType<typeof createClockFace> | undefined;
-  const drawGroups = (groups: string[]) => {
-    face ??= createClockFace(options, height, groups[0]!.length);
+  const drawState = (groups: string[]): Pixels => {
+    if (groups.length === 0) return drawExpiredText(geometry, style, expired, digitFont);
+    face ??= createClockFace(geometry);
     return face(groups);
   };
-  const drawFrame = (index: number): Pixels => {
-    // Without a valid deadline, neutral placeholders avoid claiming that time is up.
-    if (seconds === null) return drawGroups(["--", "--", "--", "--"]);
-    const total = seconds[index]!;
-    if (total === 0 && options.expired) return drawExpiredText(options, height);
-    return drawGroups(groupsAt(total));
-  };
 
-  let current = drawFrame(0);
+  let current = drawState(states[0]!);
   const frames: { rect: Rect; pixels: Pixels }[] = [
     { rect: { x: 0, y: 0, w: width, h: height }, pixels: current },
   ];
   for (let i = 1; i < FRAME_COUNT; i++) {
-    const changed = seconds !== null && seconds[i] !== seconds[i - 1];
-    const next = changed ? drawFrame(i) : current;
+    const changed = states[i]!.join() !== states[i - 1]!.join();
+    const next = changed ? drawState(states[i]!) : current;
     const rect = changed ? changedRect(current, next, width, height) : { x: 0, y: 0, w: 1, h: 1 };
     frames.push({ rect, pixels: crop(next, width, rect) });
     current = next;
@@ -199,9 +375,7 @@ export function renderTimerGif(options: TimerOptions, nowMs: number): Uint8Array
   const capacity = frames.reduce((sum, { pixels }) => sum + pixels.length * 2 + 64, 1024);
   const buffer = new Uint8Array(capacity);
   // No loop option: without a loop extension, players stop on the last frame.
-  const writer = new GifWriter(buffer as unknown as Buffer, width, height, {
-    palette: buildPalette(options),
-  });
+  const writer = new GifWriter(buffer as unknown as Buffer, width, height, { palette: buildPalette(style) });
   for (const { rect, pixels } of frames) {
     writer.addFrame(rect.x, rect.y, rect.w, rect.h, pixels as unknown as number[], {
       delay: FRAME_DELAY,
