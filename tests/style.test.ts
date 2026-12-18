@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  BUNDLED_FONTS, DEFAULT_STYLE, FIELDS, FONT_LIST, parseDraft, parseStoredStyle, styleFromQuery, styleToQuery,
+  BUNDLED_FONTS, completeStyle, contrast, DEFAULT_STYLE, FIELDS, FONT_LIST, hardToSeeInDarkMode, NEW_STYLE, parseDraft, parseStoredStyle, styleFromQuery, styleToQuery,
 } from "@/lib/style";
 import { buildTimerUrl, timerFromQuery } from "@/lib/timer";
 import { demoStyle, NOW } from "./demo";
@@ -11,7 +11,7 @@ const parse = (query: string) => timerFromQuery(new URLSearchParams(query), NOW)
 const custom = demoStyle({
   units: "hms", lang: "de", labelHours: "Std. & mehr", layout: "cards", radius: 8, border: 2, gap: 0, padding: 20,
   separator: "none", bg: "000000", cardColor: "123456", digitFont: "custom", labelFont: "lato", labelWeight: 400,
-  fontUrl: "https://fonts.example.com/brand.woff?v=1&x=2", digitSize: 60, labelSize: 12, width: 480, scale: 1,
+  fontUrl: "https://fonts.example.com/brand.woff?v=1&x=2", digitSize: 60, labelSize: 12, width: 480, scale: 1, outerSpacing: 32, transparent: true, edges: "smooth", emailBg: "dbfbe4",
 });
 
 describe("timerFromQuery", () => {
@@ -96,6 +96,29 @@ describe("style round trips", () => {
     expect(parseStoredStyle({ ...custom, width: "480" })).toBeNull();
     expect(parseStoredStyle({ ...custom, bg: undefined })).toBeNull();
     expect(parseStoredStyle(null)).toBeNull();
+  });
+
+  it("keeps the look of records and addresses without the newer settings", () => {
+    const { outerSpacing, transparent, edges, emailBg, ...old } = demoStyle({ bg: "dbfbe4", layout: "cards" });
+    const expected = { ...old, outerSpacing: 0, transparent: false };
+    expect([outerSpacing, transparent, edges, emailBg]).toEqual([0, false, "sharp", "ffffff"]);
+    expect(parseStoredStyle(old)).toMatchObject(expected);
+    expect(completeStyle(old as typeof DEFAULT_STYLE)).toMatchObject(expected);
+    expect(parse("end=2026-12-20T12:00:00Z&bg=dbfbe4&layout=cards").input.style).toMatchObject(expected);
+    expect(parseStoredStyle({ ...old, transparent: "1" })).toBeNull();
+  });
+
+  it("starts new designs with a transparent background and outer spacing", () => {
+    expect(NEW_STYLE).toEqual({ ...DEFAULT_STYLE, outerSpacing: 24, transparent: true });
+    expect(parseStoredStyle(NEW_STYLE)).toEqual(NEW_STYLE);
+  });
+
+  it("warns about colors that disappear in dark mode", () => {
+    expect(contrast("000000", "ffffff")).toBeCloseTo(21);
+    expect(hardToSeeInDarkMode(NEW_STYLE)).toEqual(["numbers"]);
+    expect(hardToSeeInDarkMode({ ...NEW_STYLE, layout: "cards", separatorColor: "222222" })).toEqual(["separators"]);
+    expect(hardToSeeInDarkMode({ ...NEW_STYLE, digitColor: "ffffff" })).toEqual([]);
+    expect(hardToSeeInDarkMode(DEFAULT_STYLE)).toEqual([]);
   });
 
   it("flags an empty number in a form", () => {

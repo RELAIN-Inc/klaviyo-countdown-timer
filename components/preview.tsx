@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FRAME_COUNT } from "@/lib/time";
+import { DARK_BACKGROUND } from "@/lib/style";
 import { buildTimerUrl, type TimerUrlOptions } from "@/lib/timer";
 import { Checkbox } from "./fields";
 
@@ -12,7 +13,10 @@ export function Preview({ timer }: { timer: TimerUrlOptions | null }) {
   const [image, setImage] = useState<{ src: string; width: number }>();
 
   const url = timer && buildTimerUrl("", showExpired ? { ...timer, end: "2000-01-01T00:00:00Z" } : timer);
-  const width = timer?.style.width;
+  const style = timer?.style;
+  const width = style?.width;
+  // Shows the timer on the color it will have around it in the email.
+  const background = style && `#${!style.transparent ? style.bg : style.edges === "smooth" ? style.emailBg : "ffffff"}`;
 
   // Wait for a pause in typing. The extra parameter forces a new request, the endpoint ignores it.
   useEffect(() => {
@@ -33,9 +37,17 @@ export function Preview({ timer }: { timer: TimerUrlOptions | null }) {
         <h2>Preview</h2>
         <Checkbox label="Show after the deadline" checked={showExpired} onChange={setShowExpired} />
       </div>
-      <div className="preview">
+      <div className="preview" style={{ background }}>
         {image && <img src={image.src} width={image.width} alt="Preview of the countdown timer" />}
       </div>
+      {style?.transparent && (
+        <>
+          <p className="hint preview-label">In dark mode, if the app turns the email dark</p>
+          <div className="preview" style={{ background: `#${DARK_BACKGROUND}` }}>
+            {image && <img src={image.src} width={image.width} alt="Preview in dark mode" />}
+          </div>
+        </>
+      )}
       {!timer && <p className="notice">Fix the marked fields to update the preview.</p>}
     </section>
   );

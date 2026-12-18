@@ -21,6 +21,7 @@ export type FontChoice = BundledFont | "custom";
 export type Lang = "en" | "de";
 export type Layout = "plain" | "card" | "cards";
 export type Separator = "none" | "colon";
+export type Edges = "sharp" | "smooth";
 
 /** Output images are never wider than this, whatever the width and scale. */
 export const MAX_IMAGE_WIDTH = 1200;
@@ -41,8 +42,16 @@ export interface Style {
   border: number;
   gap: number;
   padding: number;
+  /** Space between the timer and the edge of the image. */
+  outerSpacing: number;
   separator: Separator;
   bg: string;
+  /** Replaces the background color. Only cards, text and separators stay visible. */
+  transparent: boolean;
+  /** How the timer ends where it meets a transparent background. */
+  edges: Edges;
+  /** Color of the email behind the timer. Smooth edges blend into it. */
+  emailBg: string;
   cardColor: string;
   borderColor: string;
   digitColor: string;
@@ -60,6 +69,10 @@ export interface Style {
   scale: number;
 }
 
+/**
+ * Stands in for settings that are missing from an address. Never change a value, because timers
+ * in sent emails would change with it. NEW_STYLE holds the start values of the forms.
+ */
 export const DEFAULT_STYLE: Style = {
   units: "dhms",
   labels: true,
@@ -73,8 +86,12 @@ export const DEFAULT_STYLE: Style = {
   border: 0,
   gap: 16,
   padding: 16,
+  outerSpacing: 0,
   separator: "colon",
   bg: "ffffff",
+  transparent: false,
+  edges: "sharp",
+  emailBg: "ffffff",
   cardColor: "f3f4f6",
   borderColor: "d1d5db",
   digitColor: "111111",
@@ -91,6 +108,22 @@ export const DEFAULT_STYLE: Style = {
   scale: 2,
 };
 
+/** Where new designs start. */
+export const NEW_STYLE: Style = { ...DEFAULT_STYLE, outerSpacing: 24, transparent: true };
+
+/** Settings that designs and timers from earlier versions do not have. */
+const ADDED_LATER = ["outerSpacing", "transparent", "edges", "emailBg"] as const satisfies (keyof Style)[];
+
+const isAddedLater = (key: string) => (ADDED_LATER as readonly string[]).includes(key);
+
+/** Fills in settings that were added later, with values that keep the look as it was. */
+export function completeStyle(style: Style): Style {
+  if (ADDED_LATER.every((key) => style[key] !== undefined)) return style;
+  // Only these settings are filled in. A record that lacks others is damaged and stays invalid.
+  const entries = STYLE_KEYS.map((key) => [key, style[key] ?? (isAddedLater(key) ? DEFAULT_STYLE[key] : undefined)]);
+  return Object.fromEntries(entries) as Style;
+}
+
 interface Parsed<T> {
   value: T;
   /** False if the input was out of range or had to be changed. */
@@ -104,6 +137,31 @@ interface Field<T> {
   parse: (raw: string) => Parsed<T> | null;
   /** Shown next to the form field if the input is not exact. */
   help: string;
+}
+
+/** Contrast ratio of two hex colors as defined by WCAG, from 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const luminance = (hex: string) =>
+    [0, 2, 4].reduce((sum, at, i) => {
+      const c = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return sum + [0.2126, 0.7152, 0.0722][i]! * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** A typical background of an email in dark mode. */
+export const DARK_BACKGROUND = "1e1e1e";
+
+/** Parts without a card behind them that are hard to see once an email turns dark. */
+export function hardToSeeInDarkMode(style: Style): string[] {
+  if (!style.transparent || style.layout === "card") return [];
+  const parts: [string, string, boolean][] = [
+    ["numbers", style.digitColor, style.layout === "plain"],
+    ["labels", style.labelColor, style.layout === "plain" && style.labels],
+    ["separators", style.separatorColor, style.separator === "colon"],
+  ];
+  return parts.filter(([, color, isOpen]) => isOpen && contrast(color, DARK_BACKGROUND) < 2).map(([name]) => name);
 }
 
 /** Returns a lowercase six digit hex color without "#", or null. */
@@ -173,6 +231,14 @@ function size(param: string, min: number, max: number, allowAuto = false): Field
   };
 }
 
+function flag(param: string): Field<boolean> {
+  return {
+    param,
+    help: "Use 1 or 0.",
+    parse: (raw) => (raw === "1" || raw === "0" ? { value: raw === "1", exact: true } : null),
+  };
+}
+
 const fontChoices: readonly FontChoice[] = [...BUNDLED_FONTS, "custom"];
 const weights = [400, 500, 600, 700, 900] as const;
 
@@ -186,11 +252,7 @@ export const FIELDS: { [K in keyof Style]: Field<Style[K]> } = {
       return value ? { value, exact: /^[dhms]+$/i.test(raw) } : null;
     },
   },
-  labels: {
-    param: "labels",
-    help: "Use 1 or 0.",
-    parse: (raw) => (raw === "1" || raw === "0" ? { value: raw === "1", exact: true } : null),
-  },
+  labels: flag("labels"),
   lang: choice("lang", ["en", "de"]),
   labelDays: text("labeldays", MAX_LABEL_LENGTH),
   labelHours: text("labelhours", MAX_LABEL_LENGTH),
@@ -201,8 +263,12 @@ export const FIELDS: { [K in keyof Style]: Field<Style[K]> } = {
   border: size("border", 0, 20),
   gap: size("gap", 0, 80),
   padding: size("padding", 0, 80),
+  outerSpacing: size("outer", 0, 100),
   separator: choice("sep", ["none", "colon"]),
   bg: color("bg"),
+  transparent: flag("transparent"),
+  edges: choice("edges", ["sharp", "smooth"]),
+  emailBg: color("emailbg"),
   cardColor: color("cardcolor"),
   borderColor: color("bordercolor"),
   digitColor: color("digitcolor"),
@@ -286,7 +352,7 @@ export function parseStoredStyle(input: unknown): Style | null {
   const record = input as Record<string, unknown>;
   const draft: Partial<StyleDraft> = {};
   for (const key of STYLE_KEYS) {
-    const value = record[key];
+    const value = record[key] === undefined && isAddedLater(key) ? DEFAULT_STYLE[key] : record[key];
     if (typeof value !== typeof DEFAULT_STYLE[key]) return null;
     draft[key] = typeof value === "boolean" ? (value ? "1" : "0") : String(value);
   }

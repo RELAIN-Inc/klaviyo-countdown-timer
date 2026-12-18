@@ -34,7 +34,7 @@ Use an HTML block, not an image block. An image block can store its own copy of 
 
 ### Change a timer after sending
 
-The image address of a saved timer contains only its random ID, such as `/api/timer.gif?t=ID`, and never changes. Every change to the deadline or the look shows within about 10 seconds after you save, also in emails that were already sent. Nobody has to paste the code again, with one exception: the size and the link are part of the HTML. The app says so when you change them.
+The image address of a saved timer contains only its random ID, such as `/api/timer.gif?t=ID`, and never changes. Every change to the deadline or the look shows within about 10 seconds after you save, also in emails that were already sent. Nobody has to paste the code again, with one exception: the size, the background color and the link are part of the HTML. The app says so when you change them.
 
 Archived timers keep working. A deleted timer shows `--`. If the storage does not answer, the app uses the last version it knows. Addresses from earlier versions of the app also contain settings. They keep working and follow the saved timer in the same way.
 
@@ -56,7 +56,11 @@ Archived timers keep working. A deleted timer shows `--`. If the storage does no
 | `border` | `0` | Border width of cards, 0 to 20 |
 | `gap` | `16` | Space between units, 0 to 80 |
 | `padding` | `16` | Inner spacing, 0 to 80 |
+| `outer` | `0` | Space between the timer and the edge of the image, 0 to 100. The width stays the same, so the timer gets smaller. |
 | `bg` | `ffffff` | Image background, as a hex color with 3 or 6 digits |
+| `transparent` | `0` | `1` removes the background. Only cards, numbers, labels and separators stay visible. |
+| `edges` | `sharp` | Edges on a transparent background. `smooth` blends them into `emailbg`. |
+| `emailbg` | `ffffff` | Color of the email behind the timer, used for smooth edges only |
 | `cardcolor`, `bordercolor` | `f3f4f6`, `d1d5db` | Card and border colors |
 | `digitcolor`, `labelcolor`, `sepcolor` | `111111`, `6b7280`, `6b7280` | Colors of numbers, labels and separators |
 | `font`, `labelfont` | `inter` | `inter`, `montserrat`, `roboto`, `open-sans`, `lato`, `poppins`, `lora`, `oswald`, `dm-sans`, `bebas-neue` or `custom` |
@@ -78,6 +82,9 @@ Set `fonturl` to a public https address of a `.ttf`, `.otf` or `.woff` file of u
 ## Good to know
 
 - **Playback:** The GIF counts down for 60 seconds, then stops on its last frame. Opening the email again loads a new image with the current time.
+- **Dark mode:** Some apps, such as Gmail on iPhone, change the colors of an email but not its images. With a transparent background, which new designs use, the new color also shows around the timer. Numbers without a card need a color that is visible on light and dark backgrounds.
+- **Edges:** A GIF pixel is either transparent or not, so edges cannot be half transparent. Sharp edges look clean on every color. Smooth edges look slightly softer on one known color, but get a light outline in dark mode. `samples/transparent-on-backgrounds.png` shows both.
+- **Updates:** Timers and designs from earlier versions keep their look. Their outer spacing is 0 and their background is not transparent until you change it.
 - **Apple Mail:** Apple Mail can show a stored copy when someone opens the email again, or load images before the email is opened. The timer may then show an older time. State the deadline as text in the email too.
 - **Outlook on Windows:** Some versions show only the first frame. It has the correct time from when the image was loaded, but does not move.
 - **Blocked images:** The alt text only says that there is a countdown timer, because it would not follow a changed deadline. State the deadline as text in the email too.

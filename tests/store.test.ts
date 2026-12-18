@@ -111,6 +111,25 @@ describe.each<[string, () => StoreBackend]>([
     expect(await getTimer(store, original.id)).toEqual(original);
   });
 
+  it("shows timers and designs from earlier versions as before", async () => {
+    const design = await addDesign();
+    const timer = await createTimer(store, design.id, fields({ style: demoStyle({ bg: "dbfbe4" }) }));
+    const withoutNewSettings = (record: { style: object }) => {
+      const style: Record<string, unknown> = { ...record.style };
+      for (const key of ["outerSpacing", "transparent", "edges", "emailBg"]) delete style[key];
+      return { ...record, style };
+    };
+    await store.write(`timers/${timer.id.replace("-", "/")}.json`, withoutNewSettings(timer));
+    await store.write(`designs/${design.id}.json`, withoutNewSettings(design));
+    forgetTimer(timer.id);
+
+    const unchanged = { bg: "dbfbe4", outerSpacing: 0, transparent: false };
+    expect((await getTimer(store, timer.id))!.style).toMatchObject(unchanged);
+    expect((await listTimers(store, design.id))[0]!.style).toMatchObject(unchanged);
+    expect((await loadStoredTimer(timer.id, Date.now(), async () => store))!.style).toMatchObject(unchanged);
+    expect((await getDesign(store, design.id))!.style).toMatchObject({ outerSpacing: 0, transparent: false });
+  });
+
   it("creates random IDs and lists timers per design", async () => {
     const [one, two] = [await addDesign(), await addDesign()];
     const timers = [];

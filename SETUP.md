@@ -33,7 +33,7 @@ You do not need any technical knowledge. Follow the steps in order.
 
 Open the timer under **Designs and timers**, change it and select **Save changes**. Emails that contain the timer show the change within about 10 seconds, the next time someone opens them. This works for the deadline and for the look.
 
-- You do not have to paste the code again. The app tells you in the few cases where you do, for example after a change of the size.
+- You do not have to paste the code again. The app tells you in the few cases where you do, for example after a change of the size or the background.
 - A change applies to this one timer only. To get a second, independent timer, select **Duplicate**.
 - Changes to a design apply to new timers only.
 
@@ -66,5 +66,7 @@ Open `/setup` first. Each red item has a code that you find in this list. After 
 | The timer shows `--` | The timer was deleted, or the code was changed or cut off. Copy the code of a saved timer and replace the whole block. |
 | A change does not appear in Klaviyo | Look at the code in your HTML block. If the image address does not contain `timer.gif?t=`, it belongs to a timer that was never saved. Save the timer, copy its code and replace the block once. |
 | The timer shows an old time in Apple Mail | Apple Mail can show a stored copy. Also write the deadline as text in your email. |
+| The timer has a colored box around it in dark mode | Open the timer, turn on **Transparent background**, save it and paste its code again. |
+| The numbers disappear in dark mode | Choose lighter colors, or select one of the card layouts under **Frame**. |
 | The timer does not move in Outlook | Some versions of Outlook on Windows show only the first picture of an animation. |
 | Your own font does not appear | Check that the address starts with `https://`, opens without a login and leads to a `.ttf`, `.otf` or `.woff` file of up to 2 MB. |

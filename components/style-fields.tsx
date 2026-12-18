@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BUNDLED_FONTS, FIELDS, FONT_LIST, MAX_LABEL_LENGTH, type BundledFont, type Style, type StyleDraft,
+  BUNDLED_FONTS, FIELDS, FONT_LIST, hardToSeeInDarkMode, MAX_LABEL_LENGTH, parseDraft, type BundledFont, type Style, type StyleDraft,
 } from "@/lib/style";
 import { Checkbox, ColorField, Field } from "./fields";
 
@@ -70,8 +70,10 @@ export function ContentFields({ draft, invalid, onChange }: Props) {
 export function LookFields({ draft, invalid, onChange }: Props) {
   const error = (key: keyof Style) => invalid.includes(key) && FIELDS[key].help;
   const hasCards = draft.layout !== "plain";
+  const isTransparent = draft.transparent === "1";
+  const hardToSee = hardToSeeInDarkMode(parseDraft(draft).style);
 
-  const number = (key: "radius" | "border" | "gap" | "padding" | "digitSize" | "labelSize" | "width", label: string) => {
+  const number = (key: "radius" | "border" | "gap" | "padding" | "outerSpacing" | "digitSize" | "labelSize" | "width", label: string) => {
     const isAuto = (key === "digitSize" || key === "labelSize") && (draft[key] === "0" || draft[key] === "");
     return (
       <Field label={label} error={error(key)}>
@@ -83,7 +85,7 @@ export function LookFields({ draft, invalid, onChange }: Props) {
     );
   };
   const color = (
-    key: "bg" | "cardColor" | "borderColor" | "digitColor" | "labelColor" | "separatorColor", label: string,
+    key: "bg" | "emailBg" | "cardColor" | "borderColor" | "digitColor" | "labelColor" | "separatorColor", label: string,
   ) => <ColorField label={label} value={draft[key]} error={error(key)} onChange={(value) => onChange({ [key]: value })} />;
 
   const font = (fontKey: "digitFont" | "labelFont", weightKey: "digitWeight" | "labelWeight", name: string) => {
@@ -138,6 +140,7 @@ export function LookFields({ draft, invalid, onChange }: Props) {
         <div className="row">
           {number("gap", "Space between units")}
           {number("padding", "Inner spacing")}
+          {number("outerSpacing", "Outer spacing")}
           {hasCards && number("radius", "Corner radius")}
           {hasCards && number("border", "Border width")}
         </div>
@@ -145,8 +148,40 @@ export function LookFields({ draft, invalid, onChange }: Props) {
 
       <fieldset>
         <legend>Colors</legend>
+        <div className="checks">
+          <Checkbox
+            label="Transparent background" checked={isTransparent}
+            onChange={(on) => onChange({ transparent: on ? "1" : "0" })}
+          />
+        </div>
+        {isTransparent ? (
+          <>
+            <p className="hint">The color of the email shows through around the timer, also when an app turns it dark.</p>
+            <div className="row">
+              <Field label="Edges">
+                <select value={draft.edges} onChange={(e) => onChange({ edges: e.target.value })}>
+                  <option value="sharp">Sharp (recommended)</option>
+                  <option value="smooth">Smooth</option>
+                </select>
+              </Field>
+              {draft.edges === "smooth" && color("emailBg", "Email background behind the timer")}
+            </div>
+            <p className="hint">
+              {draft.edges === "smooth"
+                ? "Smooth edges blend into this one color, so a light outline appears in dark mode."
+                : "Sharp edges look clean on light and dark backgrounds, because a GIF has no half transparent pixels."}
+            </p>
+            {hardToSee.length > 0 && (
+              <p className="notice">
+                The {hardToSee.join(" and ")} can be hard to see in dark mode. Use lighter colors or put the timer on cards.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="hint">The background color also fills the space next to the timer in wide emails.</p>
+        )}
         <div className="row">
-          {color("bg", "Image background")}
+          {!isTransparent && color("bg", "Background")}
           {hasCards && color("cardColor", "Card")}
           {hasCards && draft.border !== "0" && color("borderColor", "Border")}
           {color("digitColor", "Numbers")}

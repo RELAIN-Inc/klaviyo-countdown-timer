@@ -21,6 +21,7 @@ const cases = {
     ...base,
     style: demoStyle({ layout: "cards", width: 480, scale: 2, digitFont: "custom", fontUrl: "https://f.example.com/a.woff?x=1&y=2" }),
   },
+  "transparent background": { ...base, style: demoStyle({ transparent: true, outerSpacing: 24, edges: "smooth", emailBg: "dbfbe4" }) },
   "saved timer": { ...base, id: `${"a".repeat(16)}-${"b".repeat(32)}`, style: demoStyle({ lang: "de", units: "hm" }) },
 };
 
@@ -76,6 +77,13 @@ describe.each(Object.entries(cases))("snippet: %s", (_, timer) => {
     expect(image.attributes.alt).toBe(timer.style.lang === "de" ? "Countdown-Timer" : "Countdown timer");
   });
 
+  it("continues the background in the table cell unless it is transparent", () => {
+    const { bgcolor, style } = tags[2]!.attributes;
+    expect(bgcolor).toBe(timer.style.transparent ? undefined : `#${timer.style.bg}`);
+    if (timer.style.transparent) expect(html).not.toContain("background");
+    else expect(style).toContain(`background-color:#${timer.style.bg};`);
+  });
+
   it("links to the given address only", () => {
     const anchor = tags.find((tag) => tag.name === "a");
     if (!timer.link) return expect(anchor).toBeUndefined();
@@ -87,10 +95,10 @@ it("keeps the address of a saved timer when everything about it changes", () => 
   const saved = { ...base, id: `${"a".repeat(16)}-${"b".repeat(32)}` };
   const changed = { ...saved, end: "2027-01-31T08:00:00+01:00", expired: "Over", style: demoStyle({ bg: "ff0000", width: 320 }) };
   expect(buildTimerUrl(origin, changed)).toBe(buildTimerUrl(origin, saved));
-  // Without a new size, link or language, the whole HTML stays the same.
-  expect(snippetFor(origin, { ...changed, style: demoStyle({ bg: "ff0000" }) })).toBe(snippetFor(origin, saved));
+  // Without a new size, background, link or language, the whole HTML stays the same.
+  expect(snippetFor(origin, { ...changed, style: demoStyle({ digitColor: "ff0000" }) })).toBe(snippetFor(origin, saved));
 });
 
 it("refuses an image address without https", () => {
-  expect(() => buildSnippet({ src: "http://localhost:3000/api/timer.gif", alt: "", width: 600, link: "" })).toThrow();
+  expect(() => buildSnippet({ src: "http://localhost:3000/api/timer.gif", alt: "", width: 600, link: "", background: "" })).toThrow();
 });

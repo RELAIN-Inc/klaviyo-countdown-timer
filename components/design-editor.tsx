@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Design } from "@/lib/records";
-import { DEFAULT_STYLE, parseDraft, toDraft, type StyleDraft } from "@/lib/style";
+import { NEW_STYLE, parseDraft, toDraft, type StyleDraft } from "@/lib/style";
 import { messageOf, send } from "./api";
 import { Field } from "./fields";
 import { Preview } from "./preview";
@@ -13,7 +13,7 @@ import { ContentFields, LookFields } from "./style-fields";
 export function DesignEditor({ design }: { design?: Design }) {
   const router = useRouter();
   const [name, setName] = useState(design?.name ?? "");
-  const [draft, setDraft] = useState<StyleDraft>(() => toDraft(design?.style ?? DEFAULT_STYLE));
+  const [draft, setDraft] = useState<StyleDraft>(() => toDraft(design?.style ?? NEW_STYLE));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sampleEnd, setSampleEnd] = useState("");

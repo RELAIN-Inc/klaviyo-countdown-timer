@@ -159,3 +159,6 @@ dialog .actions { justify-content: end; margin-top: 20px; }
 }
 .section-head + .hint { margin-bottom: 8px; }
 .form-page { max-width: 480px; }
+.checks + .hint + .row { margin-top: 12px; }
+.row + .hint, .row + .hint + .notice { margin-bottom: 12px; }
+.preview-label { margin: 16px 0 8px; }

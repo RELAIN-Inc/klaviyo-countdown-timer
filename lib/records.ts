@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { StoreBackend } from "./store/backend";
-import { cleanText, MAX_EXPIRED_LENGTH, parseStoredStyle, type Style } from "./style";
+import { cleanText, completeStyle, MAX_EXPIRED_LENGTH, parseStoredStyle, type Style } from "./style";
 import { MAX_DAYS } from "./time";
 import { isTimerId, normalizeLink, usableEnd } from "./timer";
 
@@ -98,13 +98,16 @@ export function parseTimerFields(input: unknown, nowMs = Date.now()): TimerField
   };
 }
 
-async function readAll<T>(store: StoreBackend, prefix: string): Promise<T[]> {
+const upgrade = <T extends { style: Style }>(record: T | null): T | null =>
+  record?.style ? { ...record, style: completeStyle(record.style) } : record;
+
+async function readAll<T extends { style: Style }>(store: StoreBackend, prefix: string): Promise<T[]> {
   const keys = await store.list(prefix);
   const records: T[] = [];
   // Read in small groups, to stay clear of rate limits.
   for (let i = 0; i < keys.length; i += 10) {
     const group = await Promise.all(keys.slice(i, i + 10).map((key) => store.read(key)));
-    records.push(...group.filter((record) => record !== null) as T[]);
+    records.push(...(group as (T | null)[]).map(upgrade).filter((record) => record !== null));
   }
   return records;
 }
@@ -116,7 +119,7 @@ export async function listDesigns(store: StoreBackend): Promise<Design[]> {
 }
 
 export async function getDesign(store: StoreBackend, id: string): Promise<Design | null> {
-  return isDesignId(id) ? ((await store.read(designKey(id))) as Design | null) : null;
+  return isDesignId(id) ? upgrade((await store.read(designKey(id))) as Design | null) : null;
 }
 
 export async function saveDesign(store: StoreBackend, input: DesignInput, existing?: Design): Promise<Design> {
@@ -146,7 +149,7 @@ export async function listTimers(store: StoreBackend, designId: string): Promise
 export async function getTimer(
   store: StoreBackend, id: string, options?: Parameters<StoreBackend["read"]>[1],
 ): Promise<Timer | null> {
-  return isTimerId(id) ? ((await store.read(timerKey(id), options)) as Timer | null) : null;
+  return isTimerId(id) ? upgrade((await store.read(timerKey(id), options)) as Timer | null) : null;
 }
 
 export async function createTimer(store: StoreBackend, designId: string, fields: TimerFields): Promise<Timer> {

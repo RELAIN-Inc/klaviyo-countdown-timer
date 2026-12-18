@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { Design, Timer } from "@/lib/records";
-import { snippetFor } from "@/lib/snippet";
+import { cellBackground, snippetFor } from "@/lib/snippet";
 import {
-  cleanText, DEFAULT_STYLE, MAX_EXPIRED_LENGTH, parseDraft, TEXT_HELP, toDraft, type Style, type StyleDraft,
+  cleanText, MAX_EXPIRED_LENGTH, NEW_STYLE, parseDraft, TEXT_HELP, toDraft, type Style, type StyleDraft,
 } from "@/lib/style";
 import { MAX_DAYS, zonedToIso } from "@/lib/time";
 import { normalizeLink, usableEnd } from "@/lib/timer";
@@ -75,7 +75,7 @@ function initialDraft({ designs, timer }: Props): Draft {
     };
   }
   const design = designs?.[0];
-  const style = design?.style ?? DEFAULT_STYLE;
+  const style = design?.style ?? NEW_STYLE;
   const example = EXAMPLES[0]!;
   return {
     designId: design?.id ?? "", name: "", date: dateInZone(example.days, DEFAULT_ZONE), time: example.time, timeZone: DEFAULT_ZONE,
@@ -115,7 +115,7 @@ function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props 
   const router = useRouter();
   const [status, setStatus] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; text: string }>({ kind: "idle" });
   const [saved, setSaved] = useState(timer);
-  const [recopyReason, setRecopyReason] = useState("");
+  const [recopy, setRecopy] = useState<string[]>([]);
   const canSave = designs !== undefined || timer !== undefined;
 
   const { zoned, errors, invalid, values } = validate(draft);
@@ -154,8 +154,12 @@ function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props 
         const body = { name: draft.name, ...values, archived: saved.archived };
         const result = await send<Timer & { sizeChanged: boolean }>("PUT", `/api/timers/${saved.id}`, body);
         // These parts are in the HTML of the email. Everything else is in the image.
-        if (result.sizeChanged) setRecopyReason("size");
-        else if (result.link !== saved.link) setRecopyReason((reason) => reason || "link");
+        const changed = [
+          result.sizeChanged && "size",
+          cellBackground(result.style) !== cellBackground(saved.style) && "background",
+          result.link !== saved.link && "link",
+        ].filter((reason) => reason !== false);
+        setRecopy((earlier) => [...new Set([...earlier, ...changed])]);
         setSaved(result);
         setStatus({ kind: "saved" });
         router.refresh();
@@ -277,9 +281,9 @@ function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props 
               {status.kind === "saved" && <span role="status">Saved</span>}
             </div>
             {status.kind === "error" && <p className="error" role="alert">{status.text}</p>}
-            {recopyReason && (
+            {recopy.length > 0 && (
               <p className="notice" role="status">
-                The {recopyReason} of this timer has changed, so copy the HTML again and replace the block in Klaviyo.
+                You changed the {recopy.join(" and ")} of this timer, so copy the HTML again and replace the block in Klaviyo.
               </p>
             )}
             {saved && (
