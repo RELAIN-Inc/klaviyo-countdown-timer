@@ -22,7 +22,7 @@ The button is **available once the repository is public**. [SETUP.md](SETUP.md) 
 - **Settings:** Change the password of the app.
 - **Setup:** `/setup` shows what is ready and what is missing.
 
-Designs, timers and your own password need storage. Without it, the app hides them and offers a quick timer instead, whose address contains every setting. Nothing is saved, so it cannot be changed later.
+Designs, timers and your own password need storage. Without it, the app hides them and only shows a preview. Emails can only show saved timers, so connect storage before you use the app.
 
 ### Add a timer to Klaviyo
 
@@ -34,13 +34,13 @@ Use an HTML block, not an image block. An image block can store its own copy of 
 
 ### Change a timer after sending
 
-The image address of a saved timer contains only its random ID, such as `/api/timer.gif?t=ID`, and never changes. Every change to the deadline or the look shows within about 10 seconds after you save, also in emails that were already sent. Nobody has to paste the code again, with one exception: the size, the background color and the link are part of the HTML. The app says so when you change them.
+The image address of a saved timer contains only its random ID, such as `/api/timer.gif?t=ID`, and never changes. Every change to the deadline or the look shows within seconds after you save, also in emails that were already sent. Nobody has to paste the code again, with one exception: the size, the background color and the link are part of the HTML. The app says so when you change them.
 
-Archived timers keep working. A deleted timer shows `--`. If the storage does not answer, the app uses the last version it knows. Addresses from earlier versions of the app also contain settings. They keep working and follow the saved timer in the same way.
+Archived timers keep working. A deleted timer no longer shows an image. If the storage does not answer, the app uses the last version it knows, or shows `--` if it knows none. Addresses from earlier versions of the app can contain settings next to the ID. They keep working and follow the saved timer in the same way. An address without an ID does not show an image in emails.
 
 ## Parameters
 
-`GET /api/timer.gif` is public, because email clients cannot log in. All other pages need the password.
+`GET /api/timer.gif?t=ID` is public, because email clients cannot log in. It only shows saved timers and returns 404 for an ID that does not exist. All other parameters need a login and serve the previews in the app. Without a login, the response is 404. Only `npm run dev` on your own computer accepts them without a login. All other pages need the password.
 
 | Parameter | Default | Values |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Archived timers keep working. A deleted timer shows `--`. If the storage does no
 
 Sizes are in display pixels, so they do not change with `scale`. Text is limited to Latin script.
 
-The response is always a valid image. Invalid values fall back to their default or the nearest limit, and the `X-Timer-Adjusted` response header names them. If `end` is missing or invalid, the timer shows `--` in every position.
+Invalid values never cause an error. They fall back to their default or the nearest limit, and the `X-Timer-Adjusted` response header names them. If `end` is missing or invalid, the timer shows `--` in every position.
 
 ### Your own font
 
@@ -91,7 +91,7 @@ Set `fonturl` to a public https address of a `.ttf`, `.otf` or `.woff` file of u
 
 ## Caching and limits
 
-The CDN keeps each address for one second (`Vercel-CDN-Cache-Control: public, s-maxage=1`), so the function runs about once per second and region for each timer, however many people open the email. Mail clients and proxies are told not to store the image. Saved timers stay in the memory of the function for 2 seconds and are then read from the storage without its cache.
+The CDN keeps the address of each saved timer for one second (`Vercel-CDN-Cache-Control: public, s-maxage=1`), so the function runs about once per second and region for each timer, however many people open the email. Mail clients and proxies are told not to store the image. Previews are never kept in the CDN, because they need a login. Saved timers stay in the memory of the function for 2 seconds and are then read from the storage without its cache.
 
 Every size, the frame count and all text lengths are limited, so no request can ask for an unusually large image.
 

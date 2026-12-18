@@ -1,5 +1,5 @@
 import { GifReader } from "omggif";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/timer.gif/route";
 import { imageSize, renderTimerGif } from "@/lib/render";
 import { BUNDLED_FONTS } from "@/lib/style";
@@ -187,8 +187,13 @@ describe("transparent background", () => {
   });
 });
 
-describe("GET /api/timer.gif", () => {
-  it("always returns a valid GIF with the caching headers", async () => {
+// Who may load which address is covered in endpoint.test.ts.
+describe("GET /api/timer.gif in local development", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it("returns a valid GIF for any settings", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("VERCEL", "");
     for (const query of [
       "", "end=", "end=%00&width=NaN&bg=%23", "end=2026-12-20T12:00:00+01:00&width=1e99",
       "end=2020-01-01T00:00:00Z&expired=%F0%9F%98%A2", "end=9999-12-31T23:59:59Z&lang=__proto__&font=constructor",
@@ -197,8 +202,6 @@ describe("GET /api/timer.gif", () => {
       const response = await GET(new Request(`https://timer.example.com/api/timer.gif?${query}`));
       expect(response.status, query).toBe(200);
       expect(response.headers.get("content-type")).toBe("image/gif");
-      expect(response.headers.get("vercel-cdn-cache-control")).toBe("public, s-maxage=1");
-      expect(response.headers.get("cache-control")).toBe("no-cache, no-store, must-revalidate, max-age=0");
       const reader = new GifReader(Buffer.from(await response.arrayBuffer()));
       expect([reader.width, reader.numFrames()], query).toEqual([1200, 60]);
     }

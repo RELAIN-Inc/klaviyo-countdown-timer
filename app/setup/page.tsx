@@ -24,7 +24,7 @@ export default async function SetupPage() {
         </header>
         <ul className="checks-list">
           {checks.map((check) => <CheckItem key={check.title} check={check} />)}
-          <TestGif />
+          {loggedIn && <TestGif />}
         </ul>
         {ready && <Link className="button primary" href="/designs">Go to your designs</Link>}
       </main>

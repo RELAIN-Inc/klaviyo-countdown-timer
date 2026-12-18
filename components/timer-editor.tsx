@@ -11,7 +11,7 @@ import {
 import { MAX_DAYS, zonedToIso } from "@/lib/time";
 import { normalizeLink, usableEnd } from "@/lib/timer";
 import {
-  applyDesign, dateInZone, DEFAULT_ZONE, EXAMPLES, hasOwnLook, newTimerDraft, savedTimerDraft, translateExpired, type TimerDraft,
+  applyDesign, dateInZone, EXAMPLES, hasOwnLook, newTimerDraft, savedTimerDraft, timeZones, translateExpired, type TimerDraft,
 } from "@/lib/timer-draft";
 import { messageOf, send } from "./api";
 import { ConfirmDialog } from "./confirm-dialog";
@@ -93,7 +93,7 @@ function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props 
     (!values || JSON.stringify([draft.name.trim(), ...Object.values(values)]) !==
       JSON.stringify([saved.name, saved.end, saved.timeZone, saved.style, saved.expired, saved.link]));
 
-  const zones = useMemo(() => [...new Set([DEFAULT_ZONE, "UTC", ...Intl.supportedValuesOf("timeZone")])], []);
+  const zones = useMemo(() => timeZones(timer?.timeZone), [timer?.timeZone]);
 
   const update = (patch: Partial<TimerDraft>) => {
     setStatus({ kind: "idle" });
@@ -138,9 +138,10 @@ function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props 
     }
   };
 
-  const snippet = saved ? snippetFor(origin, saved) : values && !canSave ? snippetFor(origin, values) : "";
+  const snippet = saved ? snippetFor(origin, saved) : "";
   const snippetNotice =
-    canSave && !saved ? "Save the timer first, so that later changes also reach emails you have already sent."
+    !canSave ? "Emails can only show saved timers. Connect storage to get the code. The Setup page explains how."
+    : !saved ? "Save the timer first, so that later changes also reach emails you have already sent."
     : isDirty ? "Save your changes to get the updated code."
     : !snippet ? "Fix the marked fields to get the code."
     : undefined;
@@ -291,7 +292,7 @@ function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props 
                 </p>
               )}
               {saved && (
-                <p className="hint">Changes also apply to emails you have already sent, within about 10 seconds after you save.</p>
+                <p className="hint">Changes also apply to emails you have already sent, within seconds after you save.</p>
               )}
             </section>
           )}

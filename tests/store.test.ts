@@ -11,7 +11,7 @@ import type { StoreBackend } from "@/lib/store/backend";
 import { blobBackend } from "@/lib/store/blob";
 import { fileBackend } from "@/lib/store/file";
 import { isTimerId } from "@/lib/timer";
-import { forgetTimer, FOUND_MS, loadStoredTimer } from "@/lib/timer-cache";
+import { forgetTimer, FOUND_MS, loadStoredTimer, TimerUnavailableError } from "@/lib/timer-cache";
 import { demoStyle, inDays } from "./demo";
 
 vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -185,7 +185,7 @@ describe("loading a saved timer for an image", () => {
   const id = (digit: string) => `${digit.repeat(16)}-${digit.repeat(32)}`;
   const failing = (read: StoreBackend["read"]) => async () => ({ read }) as StoreBackend;
 
-  it("shows a change from another server within 10 seconds and never asks for a cached copy", async () => {
+  it("shows a change from another server within seconds and never asks for a cached copy", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       let record = { style: demoStyle(), end: inDays(1), expired: "" };
@@ -220,15 +220,22 @@ describe("loading a saved timer for an image", () => {
     }
   });
 
-  it("falls back to the URL without a store, on errors and on broken records", async () => {
+  it("tells a timer that does not exist from one that cannot be read", async () => {
+    const load = (digit: string, read: StoreBackend["read"]) => loadStoredTimer(id(digit), Date.now(), failing(read));
     expect(await loadStoredTimer(id("1"), Date.now(), async () => null)).toBeNull();
-    expect(await loadStoredTimer(id("2"), Date.now(), failing(() => Promise.reject(new Error("down"))))).toBeNull();
-    expect(await loadStoredTimer(id("3"), Date.now(), failing(async () => ({ style: {} })))).toBeNull();
+    expect(await load("9", async () => null)).toBeNull();
+    await expect(load("2", () => Promise.reject(new Error("down")))).rejects.toThrow(TimerUnavailableError);
+    await expect(load("3", async () => ({ style: {} }))).rejects.toThrow(TimerUnavailableError);
+    // A cached copy can be older than the timer, so it does not prove that there is none.
+    await expect(load("a", async (_key, options) => {
+      if (options?.allowStale) return null;
+      throw new Error("down");
+    })).rejects.toThrow(TimerUnavailableError);
   });
 
   it("gives up on a store that does not answer", async () => {
     const start = Date.now();
-    expect(await loadStoredTimer(id("4"), start, failing(() => new Promise(() => undefined)))).toBeNull();
+    await expect(loadStoredTimer(id("4"), start, failing(() => new Promise(() => undefined)))).rejects.toThrow(TimerUnavailableError);
     expect(Date.now() - start).toBeLessThan(3500);
   });
 

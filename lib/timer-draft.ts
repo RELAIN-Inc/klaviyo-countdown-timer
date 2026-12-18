@@ -14,7 +14,15 @@ export interface TimerDraft {
   style: StyleDraft;
 }
 
-export const DEFAULT_ZONE = "Europe/Berlin";
+/** Every time zone the form offers. A saved zone stays in the list, even if this browser does not know it. */
+export const timeZones = (saved?: string): string[] =>
+  [...new Set(["UTC", ...(saved ? [saved] : []), ...Intl.supportedValuesOf("timeZone")])];
+
+/** The time zone of the browser, or UTC if the list does not contain it. */
+export function browserZone(): string {
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return timeZones().includes(zone) ? zone : "UTC";
+}
 
 export const EXAMPLES: { name: string; days: number; time: string; expired: Record<string, string> }[] = [
   {
@@ -63,9 +71,10 @@ const sameLook = (a: Style, b: Style) => lookOf(a) === lookOf(b);
 export function newTimerDraft(design?: Design): TimerDraft {
   const style = design?.style ?? NEW_STYLE;
   const example = EXAMPLES[0]!;
+  const timeZone = browserZone();
   return {
-    designId: design?.id ?? "", name: "", date: dateInZone(example.days, DEFAULT_ZONE), time: example.time,
-    timeZone: DEFAULT_ZONE, expired: example.expired[style.lang]!, link: "", style: toDraft(style),
+    designId: design?.id ?? "", name: "", date: dateInZone(example.days, timeZone), time: example.time,
+    timeZone, expired: example.expired[style.lang]!, link: "", style: toDraft(style),
   };
 }
 

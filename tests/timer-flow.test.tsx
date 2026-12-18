@@ -159,14 +159,36 @@ describe("new timer", () => {
     });
   });
 
-  it("has no steps without storage", () => {
+  it.each([
+    ["America/New_York", "America/New_York"], ["Asia/Tokyo", "Asia/Tokyo"], ["Mars/Base", "UTC"], [undefined, "UTC"],
+  ])("starts with the time zone of the browser, %s as %s", (browser, expected) => {
+    const original = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...original.call(this), timeZone: browser as string };
+    });
+    try {
+      open({ designId: ONE.id });
+      expect(field("Time zone").value).toBe(expected);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("has no steps and offers no code without storage", () => {
     open({ designs: undefined });
+    expect(screen.queryByLabelText("HTML for Klaviyo")).toBeNull();
+    expect(screen.getByText(/Emails can only show saved timers/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Change design" })).toBeNull();
     expect(field("Date")).toBeTruthy();
   });
 });
 
 describe("saved timer", () => {
+  it.each(["Pacific/Auckland", "US/Eastern"])("keeps its time zone %s", (timeZone) => {
+    open({ timer: savedTimer({ timeZone }) });
+    expect(field("Time zone").value).toBe(timeZone);
+  });
+
   it("opens unchanged", () => {
     open({ timer: savedTimer() });
     expect(screen.getByRole("heading", { name: "Design: Demo Brand" })).toBeTruthy();

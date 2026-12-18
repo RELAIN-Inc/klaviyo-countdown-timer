@@ -2,7 +2,7 @@
 
 You do not need any technical knowledge. Follow the steps in order.
 
-**About costs:** Vercel, the service that runs your timer, requires its paid Pro plan for business use. The free Hobby plan is for personal, non-commercial use only, as stated in the [Vercel fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines). Check the current price on [vercel.com/pricing](https://vercel.com/pricing) before you start.
+**About costs:** Vercel, the service that runs your timer, requires its paid Pro plan for business use. The free Hobby plan is for personal, non-commercial use only, as stated in the [Vercel Terms of Service](https://vercel.com/legal/terms). Check the current price on [vercel.com/pricing](https://vercel.com/pricing) before you start.
 
 ## Steps
 
@@ -31,7 +31,7 @@ You do not need any technical knowledge. Follow the steps in order.
 
 ## Change a timer later
 
-Open the timer under **Designs and timers**, change it and select **Save changes**. Emails that contain the timer show the change within about 10 seconds, the next time someone opens them. This works for the deadline and for the look.
+Open the timer under **Designs and timers**, change it and select **Save changes**. Emails that contain the timer show the change within seconds, the next time someone opens them. This works for the deadline and for the look.
 
 - You do not have to paste the code again. The app tells you in the few cases where you do, for example after a change of the size or the background.
 - A change applies to this one timer only. To get a second, independent timer, select **Duplicate**.
@@ -58,13 +58,14 @@ Open `/setup` first. Each red item has a code that you find in this list. After 
 | `STORAGE_UNREACHABLE` | In Vercel, open **Storage** and check that the store is private and connected to your project. A store with public access does not work. Then redeploy. |
 | `DOMAIN_PREVIEW` | You opened a preview address. Use the address listed under **Domains** in your Vercel project. |
 | `DOMAIN_LOCAL` | The app runs on your own computer. Recipients can only load timers from your published site. |
-| `TEST_GIF_FAILED` | In Vercel, go to **Settings**, then **Deployment Protection**, and make sure that your public address does not require a login. |
+| `TEST_GIF_FAILED` | In Vercel, go to **Settings**, then **Deployment Protection**, and make sure that your public address does not require a login. If that is already the case, log in to the app again and reload `/setup`. |
 | `PASSWORD_OWN_NOT_SET` | This is not an error. You can set your own password, see below. |
 | You forgot your password | Log in with `ADMIN_PASSWORD`. If you do not have it either, set a new value for it in Vercel and redeploy. |
 | The login says there were too many attempts | Wait 10 minutes and try again. |
 | The email shows code instead of a timer | You pasted the code into a text block. Use an HTML block. |
-| The timer shows `--` | The timer was deleted, or the code was changed or cut off. Copy the code of a saved timer and replace the whole block. |
-| A change does not appear in Klaviyo | Look at the code in your HTML block. If the image address does not contain `timer.gif?t=`, it belongs to a timer that was never saved. Save the timer, copy its code and replace the block once. |
+| The email shows no image, only the text "Countdown timer" | The timer was deleted or never saved, or the code was changed or cut off. Copy the code of a saved timer and replace the whole block. |
+| The timer shows `--` | The storage did not answer. Open the email again later. If it stays that way, check the storage on `/setup`. |
+| A change does not appear in Klaviyo | Look at the code in your HTML block. If the image address does not contain `timer.gif?t=`, it belongs to a timer that was never saved, and emails do not show it. Save the timer, copy its code and replace the block once. |
 | The timer shows an old time in Apple Mail | Apple Mail can show a stored copy. Also write the deadline as text in your email. |
 | The timer has a colored box around it in dark mode | Open the timer, turn on **Transparent background**, save it and paste its code again. |
 | The numbers disappear in dark mode | Choose lighter colors, or select one of the card layouts under **Frame**. |

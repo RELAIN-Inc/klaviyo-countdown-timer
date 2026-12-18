@@ -16,7 +16,7 @@ export default async function StartPage() {
         <p>
           {designs
             ? "First choose a design. Then set the deadline and save the timer to get its code."
-            : "Set a deadline, check the preview, then copy the HTML into your email."}
+            : "Try out a deadline and a look in the preview. To get code for your emails, connect storage first. The Setup page explains how."}
         </p>
       </header>
       {designs?.length === 0 ? (

@@ -5,7 +5,7 @@ import { parseStoredStyle } from "./style";
 import { usableEnd, type TimerInput } from "./timer";
 
 /**
- * A saved change has to show within 10 seconds. Each function instance has its own memory and
+ * A saved change has to show within seconds. Each function instance has its own memory and
  * cannot be told about a change, so this stays short. The CDN adds one more second.
  */
 export const FOUND_MS = 2000;
@@ -13,6 +13,9 @@ const MISSING_MS = 10_000;
 const FAILED_MS = 2000;
 const READ_TIMEOUT_MS = 1500;
 const MAX_ENTRIES = 500;
+
+/** The store did not answer or the record is damaged, so nobody knows whether the timer exists. */
+export class TimerUnavailableError extends Error {}
 
 type Stored = Pick<TimerInput, "style" | "expired"> & { end: string };
 type OpenStore = () => Promise<StoreBackend | null>;
@@ -43,8 +46,10 @@ async function read(store: StoreBackend, id: string, options: ReadOptions): Prom
     signal.addEventListener("abort", () => reject(new Error("The store did not answer in time")), { once: true }),
   );
   const timer = await Promise.race([getTimer(store, id, { ...options, signal }), timeout]);
-  const style = timer && parseStoredStyle(timer.style);
-  return style ? { style, end: timer.end, expired: timer.expired } : null;
+  if (!timer) return null;
+  const style = parseStoredStyle(timer.style);
+  if (!style) throw new Error("The saved timer is damaged");
+  return { style, end: timer.end, expired: timer.expired };
 }
 
 async function readWithFallback(id: string, openStore: OpenStore, entry: Entry): Promise<Stored | null> {
@@ -61,13 +66,14 @@ async function readWithFallback(id: string, openStore: OpenStore, entry: Entry):
     // An older version is better than no countdown at all.
     const older = backup.get(id) ?? (store && (await read(store, id, { allowStale: true }).catch(() => null)));
     entry.expiresAt = Date.now() + FAILED_MS;
+    if (!older) throw new TimerUnavailableError("No version of this timer can be read");
     return older;
   }
 }
 
 /**
- * Returns the saved configuration, or null if the timer was deleted or no version of it can be
- * read. The caller then renders from the URL. Never throws.
+ * Returns the saved configuration, or null if the store confirms that there is no such timer.
+ * Throws TimerUnavailableError if that is unknown and no earlier version can be read.
  */
 export async function loadStoredTimer(
   id: string, nowMs: number, openStore: OpenStore = getStore,
