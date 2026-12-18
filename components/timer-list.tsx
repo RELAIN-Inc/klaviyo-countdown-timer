@@ -75,7 +75,7 @@ export function TimerList({ designId, timers, origin, now }: {
           {visible.map((timer) => (
             <li key={timer.id}>
               <Link className="thumb" href={`/timers/${timer.id}`} aria-label={`Edit ${timer.name}`}>
-                <img src={buildTimerUrl("", timer)} width={240} alt="" />
+                <img src={buildTimerUrl("", { ...timer, id: undefined })} width={240} alt="" />
               </Link>
               <div className="info">
                 <Link href={`/timers/${timer.id}`}><strong>{timer.name}</strong></Link>
@@ -91,7 +91,7 @@ export function TimerList({ designId, timers, origin, now }: {
                 <button type="button" onClick={() => archive(timer)}>{timer.archived ? "Restore" : "Archive"}</button>
                 <ConfirmButton
                   title={`Delete the timer "${timer.name}"?`}
-                  text="This cannot be undone. Emails that contain it keep showing the timer as it was when you copied the code."
+                  text="This cannot be undone. Emails that contain it show dashes instead of a countdown. Archive the timer instead if it is still in use."
                   onConfirm={async () => {
                     await send("DELETE", `/api/timers/${timer.id}`);
                     router.refresh();

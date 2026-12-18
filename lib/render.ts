@@ -330,15 +330,29 @@ function crop(pixels: Pixels, width: number, { x, y, w, h }: Rect): Pixels {
   return out;
 }
 
+/** Loads the fonts of a style and returns functions that build canvas font strings. */
+async function fontsOf(style: Style) {
+  const usesCustomFont = style.fontUrl && [style.digitFont, style.labelFont].includes("custom");
+  const customFamily = usesCustomFont ? await loadCustomFont(style.fontUrl) : null;
+  return {
+    digitFont: fontStack(style.digitFont, style.digitWeight, customFamily),
+    labelFont: fontStack(style.labelFont, style.labelWeight, customFamily),
+  };
+}
+
+/** Display size of the image. It depends on the style only, not on the deadline. */
+export async function imageSize(style: Style): Promise<{ width: number; height: number }> {
+  const { digitFont, labelFont } = await fontsOf(style);
+  // Measured without the scale, because only the display size matters for the HTML.
+  const { width, height } = measureLayout({ ...style, scale: 1 }, 2, digitFont, labelFont);
+  return { width, height };
+}
+
 /** Renders 60 frames, one per second, that play once and stop on the last frame. */
 export async function renderTimerGif(
   { style, endMs, expired }: TimerInput, nowMs: number,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const usesCustomFont = style.fontUrl && [style.digitFont, style.labelFont].includes("custom");
-  const customFamily = usesCustomFont ? await loadCustomFont(style.fontUrl) : null;
-  const digitFont = fontStack(style.digitFont, style.digitWeight, customFamily);
-  const labelFont = fontStack(style.labelFont, style.labelWeight, customFamily);
-
+  const { digitFont, labelFont } = await fontsOf(style);
   const units = unitList(style);
   // Without a valid deadline, neutral placeholders avoid claiming that time is up.
   const states: string[][] =

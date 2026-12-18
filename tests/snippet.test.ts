@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildAltText, buildSnippet, snippetFor } from "@/lib/snippet";
-import { timerFromQuery } from "@/lib/timer";
+import { buildSnippet, snippetFor } from "@/lib/snippet";
+import { buildTimerUrl, timerFromQuery } from "@/lib/timer";
 import { demoStyle, NOW } from "./demo";
 
 const origin = "https://timer.example.com";
@@ -56,23 +56,24 @@ describe.each(Object.entries(cases))("snippet: %s", (_, timer) => {
 
   it("contains real characters and no HTML entities", () => {
     expect(html).not.toMatch(/&#|&[a-z0-9]+;/i);
-    expect(image.attributes.src).toContain("&lang=");
+    if (!("id" in timer)) expect(image.attributes.src).toContain("&lang=");
     // Old parsers also read some names without a semicolon, so no parameter may start with one.
     expect(image.attributes.src).not.toMatch(/&(amp|lt|gt|quot|copy|reg|not|para|sect|deg|times|cent|yen|uml|shy|macr|micro|middot|acute|cedil|ord)/);
   });
 
   it("has an absolute https address that renders the same timer", () => {
     expect(image.attributes.src!.startsWith(`${origin}/api/timer.gif?`)).toBe(true);
+    if ("id" in timer) return expect(image.attributes.src).toBe(`${origin}/api/timer.gif?t=${timer.id}`);
     const { input, id, adjusted } = timerFromQuery(new URL(image.attributes.src!).searchParams, NOW);
     expect(adjusted).toEqual([]);
     expect(input).toEqual({ style: timer.style, expired: timer.expired, endMs: Date.parse(timer.end) });
-    expect(id).toBe("id" in timer ? timer.id : null);
+    expect(id).toBeNull();
   });
 
-  it("is centered, has the display width and names the deadline", () => {
+  it("is centered, has the display width and an alt text without a date", () => {
     expect(tags[2]!.attributes.align).toBe("center");
     expect(image.attributes.width).toBe(String(timer.style.width));
-    expect(image.attributes.alt).toMatch(timer.style.lang === "de" ? /Sonntag, 20\. Dezember 2026 um 12:00 Uhr/ : /Sunday, December 20, 2026 at 12:00 PM/);
+    expect(image.attributes.alt).toBe(timer.style.lang === "de" ? "Countdown-Timer" : "Countdown timer");
   });
 
   it("links to the given address only", () => {
@@ -82,11 +83,14 @@ describe.each(Object.entries(cases))("snippet: %s", (_, timer) => {
   });
 });
 
-it("refuses an image address without https", () => {
-  expect(() => buildSnippet({ src: "http://localhost:3000/api/timer.gif", alt: "", width: 600, link: "" })).toThrow();
+it("keeps the address of a saved timer when everything about it changes", () => {
+  const saved = { ...base, id: `${"a".repeat(16)}-${"b".repeat(32)}` };
+  const changed = { ...saved, end: "2027-01-31T08:00:00+01:00", expired: "Over", style: demoStyle({ bg: "ff0000", width: 320 }) };
+  expect(buildTimerUrl(origin, changed)).toBe(buildTimerUrl(origin, saved));
+  // Without a new size, link or language, the whole HTML stays the same.
+  expect(snippetFor(origin, { ...changed, style: demoStyle({ bg: "ff0000" }) })).toBe(snippetFor(origin, saved));
 });
 
-it("writes the deadline in words with its time zone", () => {
-  expect(buildAltText(base.end, "Europe/Berlin", "en")).toBe("Countdown to Sunday, December 20, 2026 at 12:00 PM (GMT+1)");
-  expect(buildAltText(base.end, "Europe/Berlin", "de")).toBe("Countdown bis Sonntag, 20. Dezember 2026 um 12:00 Uhr (MEZ)");
+it("refuses an image address without https", () => {
+  expect(() => buildSnippet({ src: "http://localhost:3000/api/timer.gif", alt: "", width: 600, link: "" })).toThrow();
 });

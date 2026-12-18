@@ -158,3 +158,4 @@ dialog .actions { justify-content: end; margin-top: 20px; }
   .list li { grid-template-columns: minmax(0, 1fr); }
 }
 .section-head + .hint { margin-bottom: 8px; }
+.form-page { max-width: 480px; }

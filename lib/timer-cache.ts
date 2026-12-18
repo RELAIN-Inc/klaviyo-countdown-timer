@@ -1,63 +1,83 @@
 import { getTimer } from "./records";
 import { getStore } from "./store";
-import type { StoreBackend } from "./store/backend";
+import type { ReadOptions, StoreBackend } from "./store/backend";
 import { parseStoredStyle } from "./style";
 import { usableEnd, type TimerInput } from "./timer";
 
-const FOUND_MS = 30_000;
+/**
+ * A saved change has to show within 10 seconds. Each function instance has its own memory and
+ * cannot be told about a change, so this stays short. The CDN adds one more second.
+ */
+export const FOUND_MS = 2000;
 const MISSING_MS = 10_000;
+const FAILED_MS = 2000;
 const READ_TIMEOUT_MS = 1500;
 const MAX_ENTRIES = 500;
 
 type Stored = Pick<TimerInput, "style" | "expired"> & { end: string };
+type OpenStore = () => Promise<StoreBackend | null>;
 interface Entry { value: Promise<Stored | null>; expiresAt: number }
 
 // Shared across bundles, so that saving a timer can clear the copy the image endpoint holds.
-const shared = globalThis as typeof globalThis & { __timerCache?: Map<string, Entry> };
+const shared = globalThis as typeof globalThis & {
+  __timerCache?: Map<string, Entry>; __timerBackup?: Map<string, Stored>;
+};
 const cache = (shared.__timerCache ??= new Map<string, Entry>());
+/** The last version that was read, used only while the store does not answer. */
+const backup = (shared.__timerBackup ??= new Map<string, Stored>());
+
+function remember<T>(map: Map<string, T>, id: string, value: T): void {
+  map.delete(id);
+  map.set(id, value);
+  if (map.size > MAX_ENTRIES) map.delete(map.keys().next().value!);
+}
 
 export function forgetTimer(id: string): void {
   cache.delete(id);
+  backup.delete(id);
 }
 
-async function readStored(id: string, openStore: () => Promise<StoreBackend | null>): Promise<Stored | null> {
-  const store = await openStore();
-  if (!store) return null;
+async function read(store: StoreBackend, id: string, options: ReadOptions): Promise<Stored | null> {
   const signal = AbortSignal.timeout(READ_TIMEOUT_MS);
   const timeout = new Promise<never>((_, reject) =>
     signal.addEventListener("abort", () => reject(new Error("The store did not answer in time")), { once: true }),
   );
-  const timer = await Promise.race([getTimer(store, id, { allowStale: true, signal }), timeout]);
+  const timer = await Promise.race([getTimer(store, id, { ...options, signal }), timeout]);
   const style = timer && parseStoredStyle(timer.style);
   return style ? { style, end: timer.end, expired: timer.expired } : null;
 }
 
+async function readWithFallback(id: string, openStore: OpenStore, entry: Entry): Promise<Stored | null> {
+  let store: StoreBackend | null = null;
+  try {
+    store = await openStore();
+    const stored = store && (await read(store, id, {}));
+    entry.expiresAt = Date.now() + (stored ? FOUND_MS : MISSING_MS);
+    if (stored) remember(backup, id, stored);
+    else backup.delete(id);
+    return stored;
+  } catch (error) {
+    console.warn("Saved timer not available, using an older copy:", (error as Error).message);
+    // An older version is better than no countdown at all.
+    const older = backup.get(id) ?? (store && (await read(store, id, { allowStale: true }).catch(() => null)));
+    entry.expiresAt = Date.now() + FAILED_MS;
+    return older;
+  }
+}
+
 /**
- * Returns the saved configuration, or null if the timer was deleted or the store is not
- * available. The caller then renders from the URL. Never throws.
+ * Returns the saved configuration, or null if the timer was deleted or no version of it can be
+ * read. The caller then renders from the URL. Never throws.
  */
 export async function loadStoredTimer(
-  id: string, nowMs: number, openStore: () => Promise<StoreBackend | null> = getStore,
+  id: string, nowMs: number, openStore: OpenStore = getStore,
 ): Promise<TimerInput | null> {
   let entry = cache.get(id);
   if (!entry || entry.expiresAt <= Date.now()) {
-    const created: Entry = { value: Promise.resolve(null), expiresAt: Date.now() + FOUND_MS };
-    const shorten = () => (created.expiresAt = Date.now() + MISSING_MS);
-    created.value = readStored(id, openStore).then(
-      (stored) => {
-        if (!stored) shorten();
-        return stored;
-      },
-      (error: Error) => {
-        console.warn("Saved timer not available, using the URL instead:", error.message);
-        shorten();
-        return null;
-      },
-    );
-    cache.delete(id);
-    cache.set(id, created);
-    if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value!);
-    entry = created;
+    // Requests that arrive during the read share it. The real expiry is set once it is done.
+    entry = { value: Promise.resolve(null), expiresAt: Infinity };
+    entry.value = readWithFallback(id, openStore, entry);
+    remember(cache, id, entry);
   }
   const stored = await entry.value;
   if (!stored) return null;

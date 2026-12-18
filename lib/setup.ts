@@ -1,10 +1,12 @@
 import { hasLongPassword, hasPassword, MIN_PASSWORD_LENGTH } from "./auth";
+import { readOwnPassword } from "./password";
 import { domainState } from "./site";
 import { getStore, storeKind } from "./store";
 
 /** Codes are stable, so guides and tools can refer to them. */
 export type SetupCode =
   | "PASSWORD_OK" | "PASSWORD_MISSING" | "PASSWORD_TOO_SHORT"
+  | "PASSWORD_OWN_OK" | "PASSWORD_OWN_NOT_SET"
   | "STORAGE_OK" | "STORAGE_MISSING" | "STORAGE_UNREACHABLE"
   | "DOMAIN_OK" | "DOMAIN_PREVIEW" | "DOMAIN_LOCAL"
   | "TEST_GIF_OK" | "TEST_GIF_FAILED" | "TEST_GIF_CHECKING";
@@ -13,6 +15,8 @@ export interface SetupCheck {
   code: SetupCode;
   title: string;
   ok: boolean;
+  /** The app is ready without it. */
+  optional?: boolean;
   text: string;
 }
 
@@ -33,7 +37,22 @@ function checkPassword(): SetupCheck {
   return { code: "PASSWORD_OK", title, ok: true, text: "A password is set. Only people who know it can create timers." };
 }
 
-async function checkStorage(): Promise<SetupCheck> {
+/** Left out if it cannot be known. The storage check then says what to do. */
+async function checkOwnPassword(openStore: typeof getStore): Promise<SetupCheck[]> {
+  const title = "Your own password";
+  try {
+    const store = hasPassword() ? await openStore() : null;
+    if (!store) return [];
+    return (await readOwnPassword(store))
+      ? [{ code: "PASSWORD_OWN_OK", title, ok: true, text: "You set your own password in the app. ADMIN_PASSWORD still works as an emergency access." }]
+      : [{ code: "PASSWORD_OWN_NOT_SET", title, ok: true, optional: true, text: "Only ADMIN_PASSWORD is in use. You can set your own password under Settings." }];
+  } catch (error) {
+    console.error("Password check failed", error);
+    return [];
+  }
+}
+
+async function checkStorage(openStore: typeof getStore): Promise<SetupCheck> {
   const title = "Storage";
   const kind = storeKind();
   if (kind === "none") {
@@ -43,7 +62,7 @@ async function checkStorage(): Promise<SetupCheck> {
     };
   }
   try {
-    await (await getStore())!.list("designs/");
+    await (await openStore())!.list("designs/");
   } catch (error) {
     console.error("Storage check failed", error);
     return {
@@ -75,6 +94,7 @@ function checkDomain(host: string | null): SetupCheck {
   }
 }
 
-export async function runSetupChecks(host: string | null): Promise<SetupCheck[]> {
-  return [checkPassword(), await checkStorage(), checkDomain(host)];
+export async function runSetupChecks(host: string | null, openStore = getStore): Promise<SetupCheck[]> {
+  const [own, storage] = await Promise.all([checkOwnPassword(openStore), checkStorage(openStore)]);
+  return [checkPassword(), ...own, storage, checkDomain(host)];
 }

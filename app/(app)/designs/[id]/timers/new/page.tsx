@@ -12,7 +12,7 @@ export default async function NewTimerPage({ params }: { params: Promise<{ id: s
         <h1>New timer</h1>
         <p>Uses the design {design.name}.</p>
       </header>
-      <TimerEditor {...await currentOrigin()} design={design} />
+      <TimerEditor {...await currentOrigin()} designs={[design]} />
     </>
   );
 }

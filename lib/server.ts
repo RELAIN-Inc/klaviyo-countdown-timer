@@ -1,15 +1,48 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { hasPassword, isSessionValid, SESSION_COOKIE } from "./auth";
+import { createSession, hasPassword, isSessionValid, OFFLINE_EPOCH, SESSION_COOKIE, sessionSeconds } from "./auth";
+import { readOwnPassword } from "./password";
 import { forgetTimer } from "./timer-cache";
 import { InputError } from "./records";
 import { siteOrigin } from "./site";
 import { getStore } from "./store";
 import type { StoreBackend } from "./store/backend";
 
-export async function isLoggedIn(): Promise<boolean> {
-  return isSessionValid((await cookies()).get(SESSION_COOKIE)?.value);
+/**
+ * Read on every request, so that a new password ends other sessions at once. While the store
+ * does not answer, only sessions from an emergency login during that time are valid.
+ */
+async function currentEpoch(): Promise<string> {
+  try {
+    const store = await getStore();
+    return (store && (await readOwnPassword(store))?.epoch) || "";
+  } catch (error) {
+    console.error("The password settings could not be read", error);
+    return OFFLINE_EPOCH;
+  }
 }
+
+type LoginState = "in" | "out" | "unknown";
+
+async function loginState(): Promise<LoginState> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return "out";
+  const epoch = await currentEpoch();
+  if (isSessionValid(token, epoch)) return "in";
+  return epoch === OFFLINE_EPOCH ? "unknown" : "out";
+}
+
+export const isLoggedIn = async (): Promise<boolean> => (await loginState()) === "in";
+
+export async function startSession(epoch: string): Promise<void> {
+  (await cookies()).set(SESSION_COOKIE, createSession(epoch), {
+    httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: sessionSeconds(epoch),
+  });
+}
+
+/** Identifies a visitor for the limit on wrong passwords. */
+export const clientOf = (request: Request): string =>
+  request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
 /** Every page except /login and /setup calls this first. */
 export async function requireLogin(): Promise<void> {
@@ -29,6 +62,8 @@ export async function currentOrigin() {
   return siteOrigin((await headers()).get("host"));
 }
 
+export const STORE_DOWN = "The storage did not respond. Try again.";
+
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -46,8 +81,10 @@ export function isSameOrigin(request: Request): boolean {
 export async function storageApi(
   request: Request, handle: (store: StoreBackend) => Promise<unknown>,
 ): Promise<Response> {
-  if (!(await isLoggedIn())) return json({ error: "Log in again." }, 401);
   if (!isSameOrigin(request)) return json({ error: "The request came from another site." }, 403);
+  const login = await loginState();
+  if (login === "unknown") return json({ error: STORE_DOWN }, 502);
+  if (login === "out") return json({ error: "Log in again." }, 401);
   const store = await getStore();
   if (!store) return json({ error: "No storage is connected." }, 503);
   try {
@@ -58,7 +95,7 @@ export async function storageApi(
       return json({ error: error instanceof InputError ? error.message : "The request is not valid." }, 400);
     }
     console.error("Storage request failed", error);
-    return json({ error: "The storage did not respond. Try again." }, 502);
+    return json({ error: STORE_DOWN }, 502);
   }
 }
 

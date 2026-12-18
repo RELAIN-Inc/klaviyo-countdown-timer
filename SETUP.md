@@ -23,11 +23,28 @@ You do not need any technical knowledge. Follow the steps in order.
 12. Open **Designs and timers**.
 13. Create your first design with the colors and fonts of your brand.
 14. Create your first timer in this design.
-15. Select **Copy HTML** on the page of your timer.
+15. Save the timer, then select **Copy HTML** on its page.
 16. In Klaviyo, add an **HTML** block to your email.
 17. Paste the code into the block as plain text.
 18. Send a test email to yourself.
 19. Open the test email and check that the timer counts down.
+
+## Change a timer later
+
+Open the timer under **Designs and timers**, change it and select **Save changes**. Emails that contain the timer show the change within about 10 seconds, the next time someone opens them. This works for the deadline and for the look.
+
+- You do not have to paste the code again. The app tells you in the few cases where you do, for example after a change of the size.
+- A change applies to this one timer only. To get a second, independent timer, select **Duplicate**.
+- Changes to a design apply to new timers only.
+
+## Change your password
+
+1. Open **Settings**.
+2. Enter your current password.
+3. Enter the new password twice. Use at least 12 characters.
+4. Select **Change password**. All other devices are logged out.
+
+`ADMIN_PASSWORD` from Vercel keeps working as an emergency access in case you forget your own password. Keep it in your password manager. If you change it in Vercel and redeploy, everyone is logged out, but your own password stays valid.
 
 ## If something does not work
 
@@ -42,10 +59,12 @@ Open `/setup` first. Each red item has a code that you find in this list. After 
 | `DOMAIN_PREVIEW` | You opened a preview address. Use the address listed under **Domains** in your Vercel project. |
 | `DOMAIN_LOCAL` | The app runs on your own computer. Recipients can only load timers from your published site. |
 | `TEST_GIF_FAILED` | In Vercel, go to **Settings**, then **Deployment Protection**, and make sure that your public address does not require a login. |
-| You forgot your password | Set a new `ADMIN_PASSWORD` in Vercel and redeploy. |
+| `PASSWORD_OWN_NOT_SET` | This is not an error. You can set your own password, see below. |
+| You forgot your password | Log in with `ADMIN_PASSWORD`. If you do not have it either, set a new value for it in Vercel and redeploy. |
 | The login says there were too many attempts | Wait 10 minutes and try again. |
 | The email shows code instead of a timer | You pasted the code into a text block. Use an HTML block. |
-| The timer shows `--` | The code was changed or cut off. Copy it again and replace the whole block. |
+| The timer shows `--` | The timer was deleted, or the code was changed or cut off. Copy the code of a saved timer and replace the whole block. |
+| A change does not appear in Klaviyo | Look at the code in your HTML block. If the image address does not contain `timer.gif?t=`, it belongs to a timer that was never saved. Save the timer, copy its code and replace the block once. |
 | The timer shows an old time in Apple Mail | Apple Mail can show a stored copy. Also write the deadline as text in your email. |
 | The timer does not move in Outlook | Some versions of Outlook on Windows show only the first picture of an animation. |
 | Your own font does not appear | Check that the address starts with `https://`, opens without a login and leads to a `.ttf`, `.otf` or `.woff` file of up to 2 MB. |

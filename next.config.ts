@@ -6,6 +6,8 @@ const config: NextConfig = {
   // Fonts are read from disk at runtime, so the function needs them in its trace.
   outputFileTracingIncludes: {
     "/api/timer.gif": ["./assets/fonts/*.woff2"],
+    // Saving a timer measures its image.
+    "/api/timers/*": ["./assets/fonts/*.woff2"],
   },
 };
 

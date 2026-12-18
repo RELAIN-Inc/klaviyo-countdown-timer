@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { Timer } from "@/lib/records";
+import type { Design, Timer } from "@/lib/records";
 import { snippetFor } from "@/lib/snippet";
 import {
   cleanText, DEFAULT_STYLE, MAX_EXPIRED_LENGTH, parseDraft, TEXT_HELP, toDraft, type Style, type StyleDraft,
@@ -38,6 +38,7 @@ const EXAMPLES: { name: string; days: number; time: string; expired: Record<stri
 ];
 
 interface Draft {
+  designId: string;
   name: string;
   date: string;
   time: string;
@@ -50,8 +51,8 @@ interface Draft {
 interface Props {
   origin: string;
   isPlaceholder: boolean;
-  /** Set to create a timer that is saved under this design. */
-  design?: { id: string; style: Style };
+  /** Set to create a timer that is saved under one of these designs. */
+  designs?: Design[];
   /** Set to edit a saved timer. */
   timer?: Timer;
 }
@@ -66,17 +67,18 @@ function dateInZone(days: number, timeZone: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-function initialDraft({ design, timer }: Props): Draft {
+function initialDraft({ designs, timer }: Props): Draft {
   if (timer) {
     return {
-      name: timer.name, date: timer.end.slice(0, 10), time: timer.end.slice(11, 16), timeZone: timer.timeZone,
+      designId: timer.designId, name: timer.name, date: timer.end.slice(0, 10), time: timer.end.slice(11, 16), timeZone: timer.timeZone,
       expired: timer.expired, link: timer.link, style: toDraft(timer.style),
     };
   }
+  const design = designs?.[0];
   const style = design?.style ?? DEFAULT_STYLE;
   const example = EXAMPLES[0]!;
   return {
-    name: "", date: dateInZone(example.days, DEFAULT_ZONE), time: example.time, timeZone: DEFAULT_ZONE,
+    designId: design?.id ?? "", name: "", date: dateInZone(example.days, DEFAULT_ZONE), time: example.time, timeZone: DEFAULT_ZONE,
     expired: example.expired[style.lang]!, link: "", style: toDraft(style),
   };
 }
@@ -107,13 +109,14 @@ export function TimerEditor(props: Props) {
   return <Form {...props} draft={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />;
 }
 
-function Form({ origin, isPlaceholder, design, timer, draft, onChange }: Props & {
+function Form({ origin, isPlaceholder, designs, timer, draft, onChange }: Props & {
   draft: Draft; onChange: (patch: Partial<Draft>) => void;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<{ kind: "idle" | "busy" | "saved" } | { kind: "error"; text: string }>({ kind: "idle" });
   const [saved, setSaved] = useState(timer);
-  const canSave = design !== undefined || timer !== undefined;
+  const [recopyReason, setRecopyReason] = useState("");
+  const canSave = designs !== undefined || timer !== undefined;
 
   const { zoned, errors, invalid, values } = validate(draft);
   const isPast = zoned !== null && zoned.epochMs <= Date.now();
@@ -137,17 +140,27 @@ function Form({ origin, isPlaceholder, design, timer, draft, onChange }: Props &
     });
   };
 
+  const chooseDesign = (id: string) => {
+    const { style } = designs!.find((design) => design.id === id)!;
+    const example = EXAMPLES.find((item) => item.expired[draft.style.lang] === draft.expired);
+    update({ designId: id, style: toDraft(style), ...(example && { expired: example.expired[style.lang] }) });
+  };
+
   const save = async () => {
     if (!values) return;
     setStatus({ kind: "busy" });
     try {
       if (saved) {
         const body = { name: draft.name, ...values, archived: saved.archived };
-        setSaved(await send<Timer>("PUT", `/api/timers/${saved.id}`, body));
+        const result = await send<Timer & { sizeChanged: boolean }>("PUT", `/api/timers/${saved.id}`, body);
+        // These parts are in the HTML of the email. Everything else is in the image.
+        if (result.sizeChanged) setRecopyReason("size");
+        else if (result.link !== saved.link) setRecopyReason((reason) => reason || "link");
+        setSaved(result);
         setStatus({ kind: "saved" });
         router.refresh();
       } else {
-        const created = await send<Timer>("POST", "/api/timers", { designId: design!.id, name: draft.name, ...values });
+        const created = await send<Timer>("POST", "/api/timers", { designId: draft.designId, name: draft.name, ...values });
         router.push(`/timers/${created.id}`);
         router.refresh();
       }
@@ -158,7 +171,7 @@ function Form({ origin, isPlaceholder, design, timer, draft, onChange }: Props &
 
   const snippet = saved ? snippetFor(origin, saved) : values && !canSave ? snippetFor(origin, values) : "";
   const snippetNotice =
-    canSave && !saved ? "Save the timer to get its code."
+    canSave && !saved ? "Save the timer first, so that later changes also reach emails you have already sent."
     : isDirty ? "Save your changes to get the updated code."
     : !snippet ? "Fix the marked fields to get the code."
     : undefined;
@@ -168,7 +181,14 @@ function Form({ origin, isPlaceholder, design, timer, draft, onChange }: Props &
       <div>
         {canSave && (
           <fieldset>
-            <legend>Name</legend>
+            <legend>{designs && designs.length > 1 ? "Design and name" : "Name"}</legend>
+            {designs && designs.length > 1 && (
+              <Field label="Design" hint="The timer gets its own copy of this look.">
+                <select value={draft.designId} onChange={(e) => chooseDesign(e.target.value)}>
+                  {designs.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </Field>
+            )}
             <Field label="Name of this timer" hint="Only you see this name.">
               <input type="text" required maxLength={80} value={draft.name} onChange={(e) => update({ name: e.target.value })} />
             </Field>
@@ -253,12 +273,17 @@ function Form({ origin, isPlaceholder, design, timer, draft, onChange }: Props &
               <button type="submit" className="primary" disabled={!values || !draft.name.trim() || status.kind === "busy" || (saved && !isDirty)}>
                 {saved ? "Save changes" : "Save timer"}
               </button>
-              <Link className="button" href={`/designs/${timer?.designId ?? design!.id}`}>Back to timers</Link>
+              <Link className="button" href={`/designs/${draft.designId}`}>Back to timers</Link>
               {status.kind === "saved" && <span role="status">Saved</span>}
             </div>
             {status.kind === "error" && <p className="error" role="alert">{status.text}</p>}
+            {recopyReason && (
+              <p className="notice" role="status">
+                The {recopyReason} of this timer has changed, so copy the HTML again and replace the block in Klaviyo.
+              </p>
+            )}
             {saved && (
-              <p className="notice">Changes also apply to emails you have already sent, usually within two minutes.</p>
+              <p className="hint">Changes also apply to emails you have already sent, within about 10 seconds after you save.</p>
             )}
           </section>
         )}

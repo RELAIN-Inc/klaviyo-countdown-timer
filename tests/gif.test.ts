@@ -1,7 +1,7 @@
 import { GifReader } from "omggif";
 import { describe, expect, it } from "vitest";
 import { GET } from "@/app/api/timer.gif/route";
-import { renderTimerGif } from "@/lib/render";
+import { imageSize, renderTimerGif } from "@/lib/render";
 import { BUNDLED_FONTS } from "@/lib/style";
 import { timerFromQuery } from "@/lib/timer";
 import { NOW } from "./demo";
@@ -21,6 +21,15 @@ function play(gif: Buffer): string[] {
 }
 
 const END = "end=2026-12-20T12:00:00Z";
+
+it.each(["", "layout=cards&border=2&width=401", "labels=0&padding=30", "digitsize=90&font=oswald"])(
+  "knows the display size without rendering: %s", async (query) => {
+    const { style } = timerFromQuery(new URLSearchParams(`${query}&scale=1`), NOW).input;
+    const { width, height } = new GifReader(await render(`${END}&${query}&scale=1`));
+    expect(await imageSize(style)).toEqual({ width, height });
+    expect(await imageSize({ ...style, scale: 2, bg: "ff0000" })).toEqual({ width, height });
+  },
+);
 
 describe("renderTimerGif", () => {
   it("has 60 frames of one second and does not loop", async () => {

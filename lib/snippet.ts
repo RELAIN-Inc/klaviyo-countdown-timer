@@ -1,22 +1,11 @@
 import type { Lang } from "./style";
 import { buildTimerUrl, type TimerUrlOptions } from "./timer";
 
-/** States the deadline in words for screen readers and for clients that block images. */
-export function buildAltText(end: string, timeZone: string, lang: Lang): string {
-  const date = new Date(end);
-  const locale = lang === "de" ? "de-DE" : "en-US";
-  const format = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(date).replace(/\s/g, " ");
-  const day = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const time = format({ hour: "numeric", minute: "2-digit" });
-  const zone =
-    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" })
-      .formatToParts(date)
-      .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
-  return lang === "de"
-    ? `Countdown bis ${day} um ${time} Uhr (${zone})`
-    : `Countdown to ${day} at ${time} (${zone})`;
-}
+/**
+ * Names no date on purpose. The text is part of the HTML in the email, so it would keep an old
+ * deadline after the timer was changed.
+ */
+export const ALT_TEXT: Record<Lang, string> = { en: "Countdown timer", de: "Countdown-Timer" };
 
 export interface SnippetOptions {
   /** Absolute https address of the GIF. */
@@ -56,12 +45,10 @@ export function buildSnippet({ src, alt, width, link }: SnippetOptions): string 
 }
 
 /** The complete HTML for a timer, saved or not. */
-export function snippetFor(
-  origin: string, timer: TimerUrlOptions & { timeZone: string; link: string },
-): string {
+export function snippetFor(origin: string, timer: TimerUrlOptions & { link: string }): string {
   return buildSnippet({
     src: buildTimerUrl(origin, timer),
-    alt: buildAltText(timer.end, timer.timeZone, timer.style.lang),
+    alt: ALT_TEXT[timer.style.lang],
     width: timer.style.width,
     link: timer.link,
   });

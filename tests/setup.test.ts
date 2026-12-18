@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createSession, isLoginBlocked, isPasswordCorrect, isSessionValid, recordLogin, SESSION_SECONDS } from "@/lib/auth";
+import { createSession, isAdminPassword, isLoginBlocked, isSessionValid, recordLogin, SESSION_SECONDS } from "@/lib/auth";
 import { runSetupChecks } from "@/lib/setup";
+import type { StoreBackend } from "@/lib/store/backend";
 import { domainState, siteOrigin } from "@/lib/site";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -13,7 +14,7 @@ describe("login", () => {
     vi.stubEnv("ADMIN_PASSWORD", TEST_PASSWORD);
     const session = createSession();
     expect(isSessionValid(session)).toBe(true);
-    expect(isSessionValid(session, Date.now() + (SESSION_SECONDS + 1) * 1000)).toBe(false);
+    expect(isSessionValid(session, "", Date.now() + (SESSION_SECONDS + 1) * 1000)).toBe(false);
     const [expires, signature] = session.split(".");
     for (const forged of [undefined, "", "x", `${Number(expires) + 9}.${signature}`, `${expires}.`, `${expires}.x`, `${session}.x`]) {
       expect(isSessionValid(forged), forged).toBe(false);
@@ -29,14 +30,14 @@ describe("login", () => {
 
   it("stays closed without a password", () => {
     vi.stubEnv("ADMIN_PASSWORD", "");
-    expect(isPasswordCorrect("")).toBe(false);
+    expect(isAdminPassword("")).toBe(false);
     expect(isSessionValid(createSession())).toBe(false);
   });
 
   it("checks the password and blocks after ten failures", () => {
     vi.stubEnv("ADMIN_PASSWORD", TEST_PASSWORD);
-    expect(isPasswordCorrect(TEST_PASSWORD)).toBe(true);
-    expect(isPasswordCorrect(`${TEST_PASSWORD} `)).toBe(false);
+    expect(isAdminPassword(TEST_PASSWORD)).toBe(true);
+    expect(isAdminPassword(`${TEST_PASSWORD} `)).toBe(false);
     for (let i = 0; i < 10; i++) {
       expect(isLoginBlocked("client")).toBe(false);
       recordLogin("client", false);
@@ -48,18 +49,20 @@ describe("login", () => {
 });
 
 describe("setup checks", () => {
-  const codes = async (host: string) => (await runSetupChecks(host)).map(({ code }) => code);
+  const emptyStore = { read: async () => null, list: async () => [] as string[] } as unknown as StoreBackend;
+  const codes = async (host: string, store: StoreBackend | null = emptyStore) =>
+    (await runSetupChecks(host, async () => store)).map(({ code }) => code);
 
   it("reports a fresh deployment without settings", async () => {
     vi.stubEnv("ADMIN_PASSWORD", "");
     vi.stubEnv("VERCEL", "1");
     vi.stubEnv("VERCEL_ENV", "preview");
-    expect(await codes("demo-git-main.vercel.app")).toEqual(["PASSWORD_MISSING", "STORAGE_MISSING", "DOMAIN_PREVIEW"]);
+    expect(await codes("demo-git-main.vercel.app", null)).toEqual(["PASSWORD_MISSING", "STORAGE_MISSING", "DOMAIN_PREVIEW"]);
   });
 
   it("reports a short password and a local address", async () => {
     vi.stubEnv("ADMIN_PASSWORD", "short");
-    expect(await codes("localhost:3000")).toEqual(["PASSWORD_TOO_SHORT", "STORAGE_OK", "DOMAIN_LOCAL"]);
+    expect(await codes("localhost:3000")).toEqual(["PASSWORD_TOO_SHORT", "PASSWORD_OWN_NOT_SET", "STORAGE_OK", "DOMAIN_LOCAL"]);
   });
 
   it("never contains values of environment variables", async () => {
@@ -104,7 +107,7 @@ describe("documentation", () => {
   it("names every setup code", () => {
     const codes = readFileSync("lib/setup.ts", "utf8").match(/"(PASSWORD|STORAGE|DOMAIN|TEST_GIF)_[A-Z_]+"/g)!;
     for (const code of new Set(codes)) {
-      if (!/OK|CHECKING/.test(code)) expect(docs[1]!.text, code).toContain(code.replace(/"/g, ""));
+      if (!/_OK|CHECKING/.test(code)) expect(docs[1]!.text, code).toContain(code.replace(/"/g, ""));
     }
   });
 });

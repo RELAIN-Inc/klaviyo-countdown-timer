@@ -1,8 +1,9 @@
 import { createHash, createHmac, scryptSync, timingSafeEqual } from "node:crypto";
+import { MIN_PASSWORD_LENGTH } from "./limits";
 
 export const SESSION_COOKIE = "session";
 export const SESSION_SECONDS = 7 * 24 * 60 * 60;
-export const MIN_PASSWORD_LENGTH = 12;
+export { MIN_PASSWORD_LENGTH };
 
 const adminPassword = () => process.env.ADMIN_PASSWORD ?? "";
 export const hasPassword = (): boolean => adminPassword() !== "";
@@ -10,7 +11,7 @@ export const hasLongPassword = (): boolean => adminPassword().length >= MIN_PASS
 
 let cachedKey: { password: string; key: Buffer } | undefined;
 
-/** Derived from the password, so a new password ends every session. */
+/** Derived from ADMIN_PASSWORD, so a new value ends every session. */
 function signingKey(): Buffer {
   const password = adminPassword();
   if (cachedKey?.password !== password) {
@@ -21,23 +22,32 @@ function signingKey(): Buffer {
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
-export function isPasswordCorrect(input: string): boolean {
+export function isAdminPassword(input: string): boolean {
   return hasPassword() && timingSafeEqual(digest(input), digest(adminPassword()));
 }
 
 const sign = (payload: string) => createHmac("sha256", signingKey()).update(payload).digest("base64url");
 
-export function createSession(nowMs = Date.now()): string {
-  const expires = String(Math.floor(nowMs / 1000) + SESSION_SECONDS);
-  return `${expires}.${sign(expires)}`;
+/** Marks sessions that were started while the store did not answer. */
+export const OFFLINE_EPOCH = "offline";
+const OFFLINE_SECONDS = 60 * 60;
+
+export const sessionSeconds = (epoch: string): number => (epoch === OFFLINE_EPOCH ? OFFLINE_SECONDS : SESSION_SECONDS);
+
+const payloadOf = (expires: string, epoch: string) => (epoch ? `${expires}.${epoch}` : expires);
+
+/** The epoch belongs to the password that was set in the app and is empty without one. */
+export function createSession(epoch = "", nowMs = Date.now()): string {
+  const expires = String(Math.floor(nowMs / 1000) + sessionSeconds(epoch));
+  return `${expires}.${sign(payloadOf(expires, epoch))}`;
 }
 
 /** Always false without a password, so a missing setting never opens the app. */
-export function isSessionValid(token: string | undefined, nowMs = Date.now()): boolean {
+export function isSessionValid(token: string | undefined, epoch = "", nowMs = Date.now()): boolean {
   if (!token || !hasPassword()) return false;
   const [expires, signature, ...rest] = token.split(".");
   if (!expires || !signature || rest.length > 0 || !/^\d{1,12}$/.test(expires)) return false;
-  return timingSafeEqual(digest(signature), digest(sign(expires))) && Number(expires) * 1000 > nowMs;
+  return timingSafeEqual(digest(signature), digest(sign(payloadOf(expires, epoch)))) && Number(expires) * 1000 > nowMs;
 }
 
 const MAX_FAILURES = 10;

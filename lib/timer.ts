@@ -41,9 +41,13 @@ export interface TimerUrlOptions {
   id?: string;
 }
 
+/**
+ * A saved timer is addressed by its ID alone, so its address never changes. All settings come
+ * from the store. Without an ID, the address contains every setting.
+ */
 export function buildTimerUrl(origin: string, { end, expired, style, id }: TimerUrlOptions): string {
+  if (id) return `${origin}/api/timer.gif?t=${id}`;
   const query = new URLSearchParams();
-  if (id) query.set("t", id);
   query.set("end", end);
   for (const [name, value] of styleToQuery(style)) query.set(name, value);
   if (expired) query.set("expired", expired);

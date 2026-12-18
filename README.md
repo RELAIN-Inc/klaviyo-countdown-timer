@@ -17,11 +17,12 @@ The button is **available once the repository is public**. [SETUP.md](SETUP.md) 
 
 ## Use it
 
-- **Quick timer:** Set a deadline and a look, then copy the HTML. Nothing is saved.
-- **Designs and timers:** Save the look of a brand as a design, then create timers from it. A timer keeps its own copy of the design, so later changes to the design apply to new timers only.
+- **Designs and timers:** Save the look of a brand as a design, then create timers from it. A timer keeps its own complete copy of the look, so it is independent of other timers, and later changes to the design apply to new timers only.
+- **New timer:** Create a timer in any design. You get its code once it is saved.
+- **Settings:** Change the password of the app.
 - **Setup:** `/setup` shows what is ready and what is missing.
 
-Designs and timers need storage. Without it, the app hides them and works with quick timers only.
+Designs, timers and your own password need storage. Without it, the app hides them and offers a quick timer instead, whose address contains every setting. Nothing is saved, so it cannot be changed later.
 
 ### Add a timer to Klaviyo
 
@@ -33,7 +34,9 @@ Use an HTML block, not an image block. An image block can store its own copy of 
 
 ### Change a timer after sending
 
-The image address of a saved timer contains a random ID and all settings. The saved version wins, so an extended deadline also reaches emails that were already sent, usually within two minutes. If the timer was deleted or the storage does not answer, the app renders from the settings in the address. Archived timers keep working.
+The image address of a saved timer contains only its random ID, such as `/api/timer.gif?t=ID`, and never changes. Every change to the deadline or the look shows within about 10 seconds after you save, also in emails that were already sent. Nobody has to paste the code again, with one exception: the size and the link are part of the HTML. The app says so when you change them.
+
+Archived timers keep working. A deleted timer shows `--`. If the storage does not answer, the app uses the last version it knows. Addresses from earlier versions of the app also contain settings. They keep working and follow the saved timer in the same way.
 
 ## Parameters
 
@@ -41,7 +44,7 @@ The image address of a saved timer contains a random ID and all settings. The sa
 
 | Parameter | Default | Values |
 | --- | --- | --- |
-| `end` | required | Deadline in ISO 8601 with an offset, such as `2026-12-20T12:00:00+01:00`. At most 999 days ahead. Encode `+` as `%2B`. |
+| `end` | required without `t` | Deadline in ISO 8601 with an offset, such as `2026-12-20T12:00:00+01:00`. At most 999 days ahead. Encode `+` as `%2B`. |
 | `expired` | empty | Text after the deadline, up to 40 characters. If empty, the timer shows 00 everywhere. |
 | `units` | `dhms` | Any of `d`, `h`, `m` and `s`. A hidden unit counts toward the next smaller one, so 1 day becomes 24 hours. |
 | `labels` | `1` | `1` shows the labels, `0` hides them. |
@@ -62,7 +65,7 @@ The image address of a saved timer contains a random ID and all settings. The sa
 | `digitsize`, `labelsize` | automatic | 10 to 200 and 8 to 60. Sizes shrink if they do not fit the width. |
 | `width` | `600` | Display width in pixels, 240 to 1200 |
 | `scale` | `2` | `2` renders at double resolution, so the image is sharp on modern screens. `1` makes the file about half as large. Images are never wider than 1200 pixels. |
-| `t` | empty | ID of a saved timer |
+| `t` | empty | ID of a saved timer. Its saved settings replace all other parameters. |
 
 Sizes are in display pixels, so they do not change with `scale`. Text is limited to Latin script.
 
@@ -77,11 +80,11 @@ Set `fonturl` to a public https address of a `.ttf`, `.otf` or `.woff` file of u
 - **Playback:** The GIF counts down for 60 seconds, then stops on its last frame. Opening the email again loads a new image with the current time.
 - **Apple Mail:** Apple Mail can show a stored copy when someone opens the email again, or load images before the email is opened. The timer may then show an older time. State the deadline as text in the email too.
 - **Outlook on Windows:** Some versions show only the first frame. It has the correct time from when the image was loaded, but does not move.
-- **Blocked images:** The alt text states the deadline in words.
+- **Blocked images:** The alt text only says that there is a countdown timer, because it would not follow a changed deadline. State the deadline as text in the email too.
 
 ## Caching and limits
 
-The CDN keeps each address for one second (`Vercel-CDN-Cache-Control: public, s-maxage=1`), so the function runs about once per second and region for each timer, however many people open the email. Mail clients and proxies are told not to store the image. Saved timers stay in the memory of the function for 30 seconds.
+The CDN keeps each address for one second (`Vercel-CDN-Cache-Control: public, s-maxage=1`), so the function runs about once per second and region for each timer, however many people open the email. Mail clients and proxies are told not to store the image. Saved timers stay in the memory of the function for 2 seconds and are then read from the storage without its cache.
 
 Every size, the frame count and all text lengths are limited, so no request can ask for an unusually large image.
 
@@ -89,9 +92,13 @@ Every size, the frame count and all text lengths are limited, so no request can 
 
 | Variable | Purpose |
 | --- | --- |
-| `ADMIN_PASSWORD` | Password for the app, at least 12 characters. Changing it logs everyone out. |
+| `ADMIN_PASSWORD` | Password for the app, at least 12 characters. Also works as an emergency access if you set your own password in the app. Changing it logs everyone out. |
 | `BLOB_READ_WRITE_TOKEN` | Turns on Vercel Blob storage. Use a store with private access. |
 | `BLOB_STORE_ID` | Does the same for stores that Vercel connects without a token. Vercel sets it for you. |
+
+### Your own password
+
+Under **Settings** you can replace the daily use of `ADMIN_PASSWORD` with your own password. The app stores only a salted scrypt hash in the connected storage. A new password ends all other sessions. `ADMIN_PASSWORD` is still required and stays valid.
 
 ## Local development
 
